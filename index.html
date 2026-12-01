@@ -389,7 +389,7 @@ function renderRank(){
 }
 function render(){
   if(!room||!me)return;
-  setHud();renderRank();checkTradeModal();ST.sync(room);
+  setHud();renderRank();checkTradeModal();ST.sync(room);syncGiveUp();
   $('emo').hidden=room.status!=='playing';
   $('pz').hidden=!(room.status==='playing'&&room.pause&&room.pause.at);
   alerts();
@@ -478,7 +478,7 @@ function assetKey(){return AKP.unit(room)==='money'?JSON.stringify([ed().money,e
 function renderGame(){
   var t=room.turn||{},act=eng.canAct(me.sid);
   $('stage').classList.toggle('small',act&&(t.phase==='q'||t.phase==='judging'));
-  if(ed().out){if(html('out:'+t.n+t.phase,card('<div class="hero bad"><div class="big">ออกจากเกมแล้ว</div><p>'+E(ed().outReason||'')+'</p></div><p class="muted">ดูเพื่อนเล่นต่อบนกระดานได้</p>'+AKP.UI.turnHtml(room))));return;}
+  if(ed().out){if(html('out:'+t.n+t.phase,card('<div class="hero bad"><div class="big">ออกจากเกมแล้ว</div><p>'+E(ed().outReason||'')+'</p></div><p class="muted">ดูเพื่อนเล่นต่อบนกระดานได้ หรือออกจากห้อง</p>'+AKP.UI.turnHtml(room)+'<button type="button" id="outLeave">ออกจากห้อง</button>')))$('outLeave').onclick=function(){leaveTo();};return;}
   if(!act){mono.sub=null;shopPick=false;
     var h=AKP.UI.turnHtml(room)||'<p class="muted">กำลังเตรียมตาถัดไป</p>',mine=t.eid===mover();
     if(mine&&isTeam())h='<div class="msg good"><b>ทีมเรากำลังเล่น</b> ช่วยกันคิดได้</div>'+h;
@@ -629,6 +629,13 @@ document.addEventListener('fullscreenchange',function(){$('bfs').textContent=doc
 /* =================== อีโมจิเชียร์ และปุ่มเสียง =================== */
 ['👏','🎉','😮','💪','😂','❤️'].forEach(function(e){var b=document.createElement('button');b.type='button';b.className='small';b.textContent=e;b.setAttribute('aria-label','ส่ง '+e);
   b.onclick=function(){if(!room||!me||Date.now()-emoT<2500)return;emoT=Date.now();DB.push(R()+'/feed',{type:'emo',eid:mover(),e:e,ts:DB.now()});};$('emo').appendChild(b);});
+/* ปุ่มยอมแพ้ (เฉพาะห้องที่นักเรียนสร้าง ทั้งเล่นกับเพื่อนและฝึกกับบอท) กด 2 ครั้งเพื่อยืนยัน */
+var giveUp=document.createElement('button');giveUp.type='button';giveUp.className='small danger sbtn';giveUp.id='giveUp';giveUp.textContent='🏳️ ยอมแพ้';giveUp.hidden=true;giveUp.style.cssText='left:8px;top:50px;background:#fff';$('stage').appendChild(giveUp);
+var giveArm=0;
+function giveUpLabel(){giveUp.textContent=Date.now()<giveArm?'กดอีกครั้งเพื่อยืนยันยอมแพ้':'🏳️ ยอมแพ้';}
+function syncGiveUp(){var ok=!!(room&&me&&room.owner&&room.status==='playing'&&!AKP.isOver(room)&&!isTeam()&&room.players&&room.players[me.sid]&&!ed().out);giveUp.hidden=!ok;if(!ok)giveArm=0;giveUpLabel();}
+giveUp.onclick=function(){if(Date.now()<giveArm){giveArm=0;giveUp.disabled=true;eng.surrender(me.sid).then(function(){giveUp.disabled=false;syncGiveUp();});return;}
+  giveArm=Date.now()+4000;giveUpLabel();sfx.click();setTimeout(giveUpLabel,4100);};
 (function(){var on=true;try{on=localStorage.getItem('akp_snd')!=='0';}catch(e){}sfx.setOn(on);var b=$('bsnd');b.setAttribute('aria-pressed',on);b.textContent=on?'เสียง เปิด':'เสียง ปิด';
   b.onclick=function(){on=!on;sfx.setOn(on);b.setAttribute('aria-pressed',on);b.textContent=on?'เสียง เปิด':'เสียง ปิด';try{localStorage.setItem('akp_snd',on?'1':'0');}catch(e){}};})();
 
@@ -712,7 +719,7 @@ function memUser(u){var L=memLv(u);
 /* ค่าประสบการณ์จากการเล่น: ตอบโจทย์ (เฉพาะคนที่ตอบเอง) และเล่นจบเกม */
 function memXp(xp,st,label){if(!MB.uid())return;MB.award(xp,st).then(function(r){if(!r)return;if(ST&&room&&me)ST.float(mover(),'+'+xp+' XP','#FFD23F');if(r[1]>r[0]){sfx.win();if(ST)ST.banner('เลเวลอัป! Lv '+r[1],label||'เก่งมาก');}});}
 function memFeed(ev){if(ev.type==='answer'&&me&&ev.sid===me.sid)memXp(ev.ok?AKP.XP.correct:AKP.XP.wrong,{answered:1,correct:ev.ok?1:0});}
-function memGameEnd(){if(!MB.uid()||!room||!me)return;var k='akp_xpg_'+me.code+'_'+(room.startedAt||0);try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1');}catch(e){}
+function memGameEnd(){if(!MB.uid()||!room||!me)return;if(ed().out&&ed().outReason==='ยอมแพ้')return;var k='akp_xpg_'+me.code+'_'+(room.startedAt||0);try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1');}catch(e){}
   var st=AKP.standing(room),win=st[0]&&st[0].id===mover()&&st.length>1;memXp(AKP.XP.game+(win?AKP.XP.win:0),{games:1,wins:win?1:0},win?'ได้ที่ 1 ด้วย':'');}
 MB.on(function(){rankCache=null;if(!me){renderMbar();if(memView==='prof')memProfile();}});
 

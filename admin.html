@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>เกาะเสี่ยงโชค หลังบ้านครู</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.tabs{display:flex;flex-wrap:wrap;gap:8px}
+.tabs button{min-height:44px;font-size:16px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:end}
+.favs{display:flex;flex-wrap:wrap;gap:6px;max-height:210px;overflow:auto;padding:4px;border:2px solid var(--line);border-radius:12px}
+.favs label{display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:400;font-size:15px;border:1.5px solid var(--line);border-radius:8px;padding:5px 8px;min-height:36px;cursor:pointer}
+.favs input{width:18px;height:18px;padding:0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.stat div{border:2px solid var(--line);border-radius:14px;padding:10px 14px}
+.stat b{display:block;font-family:var(--display);font-size:26px;font-weight:600}
+.pill{display:inline-block;border-radius:999px;padding:1px 10px;font-size:14px;font-weight:600;background:var(--soft)}
+.pill.lobby{background:#FFF3C4}.pill.playing{background:#DDF6E8}.pill.ended{background:var(--soft);color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap wide">
+  <header class="top"><h1>เกาะเสี่ยงโชค · หลังบ้านครู</h1><div class="chips" id="hud"></div></header>
+  <div class="card" id="login" hidden></div>
+  <nav class="tabs" id="tabs" hidden>
+    <button type="button" data-tab="rooms">ห้องเกม</button>
+    <button type="button" data-tab="classes">ห้องเรียน</button>
+    <button type="button" data-tab="questions">คลังโจทย์</button>
+    <button type="button" data-tab="tours">ทัวร์นาเมนต์</button>
+    <button type="button" data-tab="reports">รายงาน</button>
+    <a class="btn" href="guide.html" target="_blank" rel="noopener" style="min-height:44px;font-size:16px">คู่มือติดตั้ง</a>
+  </nav>
+  <main id="view"></main>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="core.js"></script>
+<script src="gen.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+(function(){
+'use strict';
+var DB=AKP.DB,E=AKP.esc,$=function(id){return document.getElementById(id);},view=$('view');
+var tab='rooms',tours={},tourSel='',tourForm={name:'',classId:'',points:AKP.TOUR_POINTS.join(','),join:AKP.TOUR_JOIN},classes={},questions={},rooms={},subs=[],editClass=null,editQ=null,qZone=0,qCat='',repCode='',repData=null,armed='',repMode='room',repClass='',classData=null;
+function card(h){return '<div class="card">'+h+'</div>';}
+function val(id){return ($(id).value||'').trim();}
+function arm(key,fn){if(armed===key){armed='';fn();}else{armed=key;draw();setTimeout(function(){if(armed===key){armed='';draw();}},4000);}}
+function armLabel(key,a,b){return armed===key?b:a;}
+
+/* ---------- เข้าสู่ระบบ ---------- */
+function showLogin(msg){
+  $('tabs').hidden=true;view.innerHTML='';var el=$('login');el.hidden=false;
+  $('hud').innerHTML='<span class="chip '+(AKP.local?'warn':'go')+'">'+E(AKP.modeBadge())+'</span>';
+  if(AKP.local){
+    el.innerHTML='<h2>เข้าสู่หลังบ้าน</h2>'+(AKP.configProblem?'<p class="err">'+E(AKP.configProblem)+'</p>':'')+
+      '<div class="msg sun">ตอนนี้เป็นโหมดทดลองในเครื่อง ข้อมูลเก็บในเบราว์เซอร์นี้เท่านั้น ใช้ลองระบบได้โดยเปิดหน้านักเรียนและจอฉายในเบราว์เซอร์เดียวกัน เมื่อพร้อมใช้จริงให้ทำตามคู่มือติดตั้งเพื่อเชื่อม Firebase</div>'+
+      '<div class="row"><button class="main" id="lg" type="button">เข้าสู่หลังบ้าน (โหมดทดลอง)</button><a class="btn" href="guide.html" target="_blank" rel="noopener">เปิดคู่มือติดตั้ง</a></div>';
+    $('lg').onclick=function(){DB.login().then(enter);};
+  }else{
+    el.innerHTML='<h2>เข้าสู่ระบบครู</h2><p class="muted">ใช้อีเมลและรหัสผ่านที่สร้างไว้ใน Firebase (เมนู Authentication)</p><div class="form"><div><label for="em">อีเมล</label><input id="em" type="email" autocomplete="username"></div><div><label for="pw">รหัสผ่าน</label><input id="pw" type="password" autocomplete="current-password"></div><button class="main" id="lg" type="button">เข้าสู่ระบบ</button></div><p class="err">'+E(msg||'')+'</p>';
+    var go=function(){DB.login(val('em'),$('pw').value).then(enter).catch(function(e){showLogin('เข้าสู่ระบบไม่สำเร็จ ตรวจอีเมลและรหัสผ่านอีกครั้ง');});};
+    $('lg').onclick=go;$('pw').onkeydown=function(e){if(e.key==='Enter')go();};
+  }
+}
+function enter(){
+  $('login').hidden=true;$('tabs').hidden=false;
+  $('hud').innerHTML='<span class="chip '+(AKP.local?'warn':'go')+'">'+E(AKP.modeBadge())+'</span><button class="small" id="out" type="button">ออกจากระบบ</button>';
+  $('out').onclick=function(){subs.forEach(function(f){f();});subs=[];DB.logout().then(function(){showLogin();});};
+  subs.forEach(function(f){f();});
+  subs=[DB.on('classes',function(v){classes=v||{};if(tab!=='questions'||!editQ)softDraw();}),DB.on('questions',function(v){questions=v||{};softDraw();}),DB.on('rooms',function(v){rooms=v||{};softDraw();}),DB.on('tours',function(v){tours=v||{};softDraw();})];
+  draw();
+}
+function softDraw(){var a=document.activeElement;if(a&&view.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;draw();}
+$('tabs').addEventListener('click',function(e){var b=e.target.closest('[data-tab]');if(!b)return;tab=b.getAttribute('data-tab');editClass=null;editQ=null;armed='';draw();});
+function draw(){
+  Array.prototype.forEach.call($('tabs').querySelectorAll('[data-tab]'),function(b){b.setAttribute('aria-pressed',b.getAttribute('data-tab')===tab?'true':'false');});
+  if(tab==='rooms')drawRooms();else if(tab==='classes')drawClasses();else if(tab==='questions')drawQuestions();else if(tab==='tours')drawTours();else drawReports();
+}
+
+/* ---------- ห้องเกม ---------- */
+var ALLCATS=AKP.CATS.map(function(c){return c.id;});
+var OPTS=[['cards','การ์ดเสี่ยงโชค (ช่องเสี่ยงโชคจั่วการ์ด)'],['back','ตอบผิดถอยกลับช่องเดิม'],['steps','ตอบเป็นขั้น (นับผลลัพธ์ทั้งหมด นับผลลัพธ์ของเหตุการณ์ แล้วเขียนเศษส่วน)'],['adapt','ปรับความยากและหมวดโจทย์ตามนักเรียนแต่ละคน'],['items','ร้านไอเทมแลกด้วยดาว (โล่ ลูกเต๋าลูกที่ 3 เลือกหมวดโจทย์)'],['events','เหตุการณ์พิเศษสุ่มระหว่างเกม'],['survey','แบบสอบถามความพึงพอใจท้ายเกม']];
+function presetForm(k){var f={preset:k,theme:'island',mode:'solo',classId:'',teams:4,cats:ALLCATS.slice()};Object.keys(AKP.DEF).forEach(function(x){if(x!=='teams')f[x]=AKP.DEF[x];});var c=AKP.PRESETS[k].c;Object.keys(c).forEach(function(x){f[x]=c[x];});return f;}
+var roomForm=presetForm('full');
+function gameLabel(r){var c=AKP.cfg(r),p=AKP.PRESETS[c.preset];return (p?p.name:'กำหนดเอง')+' · '+(AKP.isTeamRoom(r)?'ทีม':'เดี่ยว')+(r.owner?' · นักเรียนสร้าง':'')+(r.tourId?' · ทัวร์นาเมนต์ '+(r.tourName||'')+' รอบ '+(r.tourRound||''):'');}
+function drawRooms(){
+  var cl=AKP.list(classes),f=roomForm,qn=Object.keys(questions).length;
+  function opt(o,v){return Object.keys(o).map(function(k){return '<option value="'+k+'"'+(String(k)===String(v)?' selected':'')+'>'+E(o[k])+'</option>';}).join('');}
+  function num(id,label,v,mn,mx,wrap){return '<div id="'+wrap+'"><label for="'+id+'">'+label+'</label><input id="'+id+'" type="number" min="'+mn+'" max="'+mx+'" value="'+v+'"></div>';}
+  var PN={};Object.keys(AKP.PRESETS).forEach(function(k){PN[k]=AKP.PRESETS[k].name;});
+  var h='<h2>สร้างห้องเกมใหม่</h2><p class="muted">มีกระดานเดียวคือเกาะเสี่ยงโชค เลือกชุดกติกาสำเร็จรูปก่อน แล้วปรับรายละเอียดด้านล่างได้</p><div class="form">'+
+    '<div><label for="rPreset">ชุดกติกาสำเร็จรูป</label><select id="rPreset">'+opt(PN,f.preset)+'</select></div>'+
+    '<div><label for="rTheme">หน้าตาเกาะ (ธีม)</label><select id="rTheme">'+opt(AKP.THEME_NAMES,f.theme)+'</select></div>'+
+    '<div><label for="rMode">เล่นแบบ</label><select id="rMode">'+opt({solo:'เดี่ยว แต่ละคนมีหมากของตัวเอง',team:'ทีม ผลัดกันทอยในทีม (คนเยอะ)'},f.mode)+'</select></div>'+
+    '<div id="wTeams"><label for="rTeams">จำนวนทีม</label><select id="rTeams">'+opt({2:'2',3:'3',4:'4',5:'5',6:'6'},f.teams)+'</select></div>'+
+    '<div><label for="rClass">ห้องเรียน</label><select id="rClass"><option value="">ไม่ระบุ (นักเรียนพิมพ์ชื่อเอง)</option>'+cl.map(function(c){return '<option value="'+E(c.id)+'">'+E(c.name)+' ('+Object.keys(c.students||{}).length+' คน)</option>';}).join('')+'</select></div>'+
+    '<div id="wTour"><label for="rTour">ทัวร์นาเมนต์</label><select id="rTour"><option value="">ไม่อยู่ในทัวร์นาเมนต์</option></select></div>'+
+    '<div><label for="rLand">ระบบที่ดิน</label><select id="rLand">'+opt(AKP.LAND,f.land)+'</select></div>'+
+    '<div><label for="rAsk">วิธีตอบโจทย์</label><select id="rAsk">'+opt(AKP.ASK,f.ask)+'</select></div>'+
+    num('rRounds','จบเมื่อครบกี่รอบการเล่น (0 = ไม่ใช้)',f.rounds,0,50,'wRounds')+
+    num('rMin','จบเมื่อครบกี่นาที (0 = ไม่ใช้)',f.minutes,0,120,'wMin')+
+    num('rLaps','จบเมื่อมีคนเดินครบกี่รอบเกาะ (0 = ไม่ใช้)',f.laps,0,5,'wLaps')+
+    num('rMoney','เงินเริ่มต้น (บาท)',f.startMoney,500,10000,'wMoney')+
+    num('rElim','ตอบผิดติดกันกี่ครั้งจึงออกจากเกม (0 = ไม่ตัดออก)',f.elimWrong,0,10,'wElim')+
+    num('rTurnSec','เวลาต่อตา วินาที (0 = ไม่จำกัด)',f.turnSec,0,600,'wTurnSec')+
+    num('rEvMin','สุ่มเหตุการณ์พิเศษทุกกี่นาที',f.eventMin,1,15,'wEvMin')+
+    '<div><label for="rLevel">ระดับโจทย์</label><select id="rLevel">'+opt({0:'อัตโนมัติ',1:'ง่าย',2:'กลาง',3:'ยาก'},f.level)+'</select></div>'+
+    '<div><label for="rSrc">แหล่งโจทย์</label><select id="rSrc">'+opt({gen:'ระบบสุ่มสร้างโจทย์',bank:'โจทย์ของครูในคลังโจทย์',mix:'ผสมทั้งสองแบบ'},f.src)+'</select></div>'+
+    '</div><div class="msg" id="rNote"></div>'+
+    '<div><label>หมวดโจทย์ (เลือกได้หลายหมวด คละกันในเกม)</label><div class="favs" id="rCats">'+AKP.CATS.map(function(c){return '<label><input type="checkbox" value="'+c.id+'"'+(f.cats.indexOf(c.id)>=0?' checked':'')+'>'+E(c.name)+'</label>';}).join('')+'</div>'+
+    '<div class="row" style="margin-top:6px"><button class="small" id="rAll" type="button">เลือกทุกหมวด</button><button class="small" id="rNone" type="button">ไม่เลือกเลย</button></div></div>'+
+    '<div><label>กติกาเสริมและตัวช่วย</label><div class="favs" id="rOpts">'+OPTS.map(function(o){return '<label><input type="checkbox" value="'+o[0]+'"'+(f[o[0]]?' checked':'')+'>'+E(o[1])+'</label>';}).join('')+'</div></div>'+
+    '<p class="err" id="rErr"></p><button class="main" id="rCreate" type="button" style="align-self:flex-start">สร้างห้อง</button>';
+  var list=AKP.list(rooms).sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
+  var t='<h2>ห้องเกมทั้งหมด</h2>'+(list.length?'<div class="tablebox"><table><thead><tr><th>รหัสห้อง</th><th>กติกา</th><th>ธีม</th><th>ห้องเรียน</th><th>สถานะ</th><th class="n">ผู้เล่น</th><th>จัดการ</th></tr></thead><tbody>'+list.map(function(r){
+    var st=AKP.isOver(r)&&r.status!=='lobby'?'จบแล้ว':({lobby:'รอเริ่ม',playing:'กำลังเล่น',ended:'จบแล้ว'}[r.status]||r.status),sc=AKP.isOver(r)&&r.status!=='lobby'?'ended':r.status;
+    return '<tr><td><b style="font-size:20px;letter-spacing:2px">'+E(r.id)+'</b></td><td>'+E(gameLabel(r))+'</td><td>'+E(AKP.THEME_NAMES[r.theme||'island']||'')+'</td><td>'+E(r.className||'ไม่ระบุ')+'</td><td><span class="pill '+E(sc)+'">'+st+'</span></td><td class="n">'+AKP.list(r.players).filter(function(p){return !p.bot;}).length+'</td>'+
+      '<td><div class="row"><a class="btn small main" style="font-size:15px;min-height:38px" href="host.html?room='+encodeURIComponent(r.id)+'" target="_blank" rel="noopener">เปิดจอฉาย</a><a class="btn small" style="font-size:15px;min-height:38px" href="host.html?room='+encodeURIComponent(r.id)+'&m=remote" target="_blank" rel="noopener">รีโมตครู</a><button class="small" data-rep="'+E(r.id)+'" type="button">รายงาน</button>'+
+      (sc!=='ended'?'<button class="small" data-end="'+E(r.id)+'" type="button">'+armLabel('end'+r.id,'จบเกม','กดอีกครั้งเพื่อจบ')+'</button>':'')+'<button class="small danger" data-del="'+E(r.id)+'" type="button">'+armLabel('del'+r.id,'ลบ','กดอีกครั้งเพื่อลบ')+'</button></div></td></tr>';}).join('')+'</tbody></table></div><p class="muted">ลิงก์หน้านักเรียน: '+E(location.href.replace(/admin\.html.*$/,'index.html'))+' · นักเรียนสร้างห้องเองได้จากหน้านักเรียน ห้องเหล่านั้นจะแสดงในตารางนี้ด้วย</p>':'<p class="muted">ยังไม่มีห้องเกม</p>');
+  var act=AKP.list(rooms).filter(function(r){return (r.status==='lobby'||r.status==='playing')&&!AKP.isOver(r);}),devs=0;act.forEach(function(r){devs+=AKP.list(r.players).filter(function(p){return !p.bot;}).length+(r.owner?0:1);});
+  var dv='<div class="msg'+(devs>=80?' bad':'')+'">ห้องเกมที่เปิดอยู่ตอนนี้ '+act.length+' ห้อง ใช้เครื่องรวมประมาณ <b>'+devs+'</b> เครื่อง จาก 100 เครื่องของ Firebase แผนฟรี (นับนักเรียนและจอฉาย)'+(devs>=80?' ใกล้เต็มแล้ว ควรจบห้องที่ไม่ใช้':'')+'</div>';
+  var old=oldRooms(cleanDays);
+  var mg='<h2>จัดการข้อมูล</h2><div class="row"><button id="bkDown" type="button">ดาวน์โหลดข้อมูลสำรองทั้งหมด</button><label class="btn" style="margin:0;cursor:pointer">นำเข้าข้อมูลสำรอง<input id="bkUp" type="file" accept=".json" hidden></label></div><p class="muted">ไฟล์สำรองมีห้องเรียน คลังโจทย์ ห้องเกม และผลการตอบทั้งหมด เก็บไว้ในเครื่องครูหรือ Google Drive ได้</p><p class="err" id="bkMsg"></p>'+
+    '<div class="form"><div><label for="clDays">ลบห้องเกมที่จบแล้วเกินกว่า</label><select id="clDays">'+[30,60,90,180,365].map(function(d){return '<option value="'+d+'"'+(d===cleanDays?' selected':'')+'>'+d+' วัน</option>';}).join('')+'</select></div>'+
+    '<button class="danger" id="clGo" type="button"'+(old.length?'':' disabled')+'>'+armLabel('clean','ลบ '+old.length+' ห้อง พร้อมผลการตอบ','กดอีกครั้งเพื่อลบ '+old.length+' ห้อง')+'</button></div><p class="muted">ควรดาวน์โหลดข้อมูลสำรองก่อนลบ เพราะรายงานของห้องที่ลบจะหายไปด้วย ห้องที่นักเรียนสร้างไว้นานเกินจำนวนวันนี้จะถูกลบด้วย แม้ยังไม่จบ</p>';
+  view.innerHTML=card(dv+h)+'<div style="height:12px"></div>'+card(t)+'<div style="height:12px"></div>'+card(mg);
+  $('clDays').onchange=function(){cleanDays=+$('clDays').value;draw();};
+  $('clGo').onclick=function(){arm('clean',function(){var u={};oldRooms(cleanDays).forEach(function(r){u['rooms/'+r.id]=null;u['results/'+r.id]=null;});DB.update('',u);});};
+  $('bkDown').onclick=backupAll;$('bkUp').onchange=function(){var f=this.files[0];if(f)restoreAll(f);this.value='';};
+  $('rClass').value=classes[f.classId]?f.classId:'';
+  function iv(id,d,mn,mx){var v=parseInt($(id).value,10);if(isNaN(v))v=d;return Math.max(mn,Math.min(mx,v));}
+  function vis(){
+    f.theme=$('rTheme').value;f.mode=$('rMode').value;f.classId=$('rClass').value;f.teams=parseInt($('rTeams').value,10)||4;f.land=$('rLand').value;f.ask=$('rAsk').value;
+    f.rounds=iv('rRounds',8,0,50);f.minutes=iv('rMin',0,0,120);f.laps=iv('rLaps',0,0,5);f.startMoney=iv('rMoney',1500,500,10000);f.elimWrong=iv('rElim',0,0,10);f.turnSec=iv('rTurnSec',90,0,600);f.eventMin=iv('rEvMin',3,1,15);
+    Array.prototype.forEach.call($('rOpts').querySelectorAll('input'),function(c){f[c.value]=c.checked;});
+    f.level=+$('rLevel').value;f.src=$('rSrc').value;f.cats=Array.prototype.filter.call($('rCats').querySelectorAll('input'),function(c){return c.checked;}).map(function(c){return c.value;});
+    var tl=AKP.list(tours).filter(function(t){return t.status!=='ended'&&t.classId===f.classId;}),ts=$('rTour'),cur=f.tourId||'';
+    ts.innerHTML='<option value="">ไม่อยู่ในทัวร์นาเมนต์</option>'+tl.map(function(t){return '<option value="'+E(t.id)+'">'+E(t.name)+'</option>';}).join('');ts.value=tl.some(function(t){return t.id===cur;})?cur:'';f.tourId=ts.value;
+    $('wTour').hidden=!f.classId||!tl.length;
+    if(f.tourId&&f.mode==='team'){f.mode='solo';$('rMode').value='solo';}
+    $('wTeams').hidden=f.mode!=='team';$('wMoney').hidden=f.land!=='money';$('wEvMin').hidden=!f.events;
+    var note='กติกา: '+AKP.rulesList({cfg:f}).join(' · ')+' · คะแนนรวม: '+AKP.scoreTextFor({cfg:f});
+    if(f.mode==='solo')note+=' · แบบเดี่ยวผลัดกันทอยทีละคน เหมาะกับไม่เกิน 6 ถึง 8 คน ถ้านักเรียนเยอะให้เลือกแบบทีม';
+    if(f.tourId)note+=' · รอบของทัวร์นาเมนต์เล่นแบบเดี่ยวเท่านั้น';
+    if(f.src!=='gen'&&!qn)note+=' · ยังไม่มีโจทย์ในคลัง ไปที่แท็บ คลังโจทย์ แล้วกด ติดตั้งโจทย์เริ่มต้น ก่อน';$('rNote').textContent=note;}
+  $('rPreset').onchange=function(){var keep={classId:f.classId,theme:f.theme,mode:f.mode,teams:f.teams,tourId:f.tourId,cats:f.cats,level:f.level,src:f.src,turnSec:f.turnSec};roomForm=presetForm($('rPreset').value);Object.keys(keep).forEach(function(k){roomForm[k]=keep[k];});draw();};
+  $('rOpts').onchange=vis;
+  $('rTour').onchange=function(){f.tourId=$('rTour').value;vis();};
+  ['rTheme','rMode','rClass','rTeams','rLand','rAsk','rRounds','rMin','rLaps','rMoney','rElim','rTurnSec','rEvMin','rLevel','rSrc'].forEach(function(id){$(id).onchange=vis;});
+  $('rCats').onchange=vis;$('rAll').onclick=function(){f.cats=ALLCATS.slice();draw();};$('rNone').onclick=function(){f.cats=[];draw();};vis();
+  $('rCreate').onclick=function(){vis();
+    if(!f.cats.length){$('rErr').textContent='เลือกหมวดโจทย์อย่างน้อย 1 หมวด';return;}
+    if(f.src==='bank'&&!qn){$('rErr').textContent='ยังไม่มีโจทย์ในคลัง เปลี่ยนแหล่งโจทย์ หรือติดตั้งโจทย์เริ่มต้นก่อน';return;}
+    var tour=f.tourId&&tours[f.tourId],tr=tour?AKP.list(rooms).filter(function(r){return r.tourId===f.tourId;}).length+1:null;
+    var code=AKP.code(),n=0;while(rooms[code]&&n++<50)code=AKP.code();
+    var cfg={preset:f.preset,teams:f.teams,cats:f.cats};Object.keys(AKP.DEF).forEach(function(k){if(k!=='teams')cfg[k]=f[k];});
+    DB.set('rooms/'+code,{theme:f.theme,mode:f.mode,classId:f.classId||null,className:f.classId&&classes[f.classId]?classes[f.classId].name:null,status:'lobby',createdAt:DB.now(),cfg:cfg,tourId:tour?f.tourId:null,tourName:tour?tour.name:null,tourRound:tr});};
+  view.querySelectorAll('[data-rep]').forEach(function(b){b.onclick=function(){repCode=b.getAttribute('data-rep');repData=null;tab='reports';draw();};});
+  view.querySelectorAll('[data-end]').forEach(function(b){b.onclick=function(){var c=b.getAttribute('data-end');arm('end'+c,function(){DB.update('rooms/'+c,{status:'ended',over:true,turn:null,endedAt:DB.now()});});};});
+  view.querySelectorAll('[data-del]').forEach(function(b){b.onclick=function(){var c=b.getAttribute('data-del');arm('del'+c,function(){DB.remove('rooms/'+c);DB.remove('results/'+c);});};});
+}
+
+var cleanDays=90,pendingRestore=null;
+function oldRooms(days){var lim=DB.now()-days*86400000;return AKP.list(rooms).filter(function(r){return ((r.status==='ended'||r.over)&&(r.endedAt||r.createdAt||0)<lim)||(r.owner&&(r.createdAt||0)<lim);});}
+function saveFile(name,text,type){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);}
+function backupAll(){Promise.all(['classes','questions','rooms','results'].map(function(k){return DB.get(k);})).then(function(v){
+  var d=new Date(),stamp=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
+  saveFile('สำรองข้อมูลเกาะเสี่ยงโชค_'+stamp+'.json',JSON.stringify({app:'akp-board',savedAt:DB.now(),classes:v[0]||{},questions:v[1]||{},rooms:v[2]||{},results:v[3]||{}}),'application/json');});}
+function restoreAll(file){
+  var rd=new FileReader();rd.onload=function(){var d;try{d=JSON.parse(rd.result);}catch(e){d=null;}
+    if(!d||d.app!=='akp-board'){$('bkMsg').textContent='ไฟล์นี้ไม่ใช่ไฟล์สำรองของระบบนี้';return;}
+    var n={c:Object.keys(d.classes||{}).length,q:Object.keys(d.questions||{}).length,r:Object.keys(d.rooms||{}).length};
+    pendingRestore=d;$('bkMsg').innerHTML='';var b=document.createElement('button');b.className='danger';b.type='button';b.textContent='ยืนยันนำเข้า: ห้องเรียน '+n.c+' ห้อง โจทย์ '+n.q+' ข้อ ห้องเกม '+n.r+' ห้อง (ข้อมูลรหัสเดียวกันจะถูกแทนที่)';
+    b.onclick=function(){var x=pendingRestore,u={};['classes','questions','rooms','results'].forEach(function(k){Object.keys(x[k]||{}).forEach(function(id){u[k+'/'+id]=x[k][id];});});
+      DB.update('',u).then(function(){pendingRestore=null;$('bkMsg').textContent='นำเข้าข้อมูลเรียบร้อย';}).catch(function(){$('bkMsg').textContent='นำเข้าไม่สำเร็จ';});};
+    $('bkMsg').appendChild(b);};
+  rd.readAsText(file);
+}
+
+/* ---------- ทัวร์นาเมนต์ ---------- */
+function drawTours(){
+  var cl=AKP.list(classes),tf=tourForm,list=AKP.list(tours).sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
+  var h='<h2>สร้างทัวร์นาเมนต์</h2><p class="muted">นักเรียนในห้องเรียนเดียวกันแข่งรายคน สะสมแต้มจากหลายรอบ แต่ละรอบครูสร้างห้องเกมตามปกติ แล้วเลือกทัวร์นาเมนต์ในช่อง ทัวร์นาเมนต์ (เล่นแบบเดี่ยว เลือกชุดกติกาของแต่ละรอบได้) อันดับในแต่ละรอบใช้คะแนนรวม แต้มนับเมื่อห้องเกมจบแล้ว</p><div class="form">'+
+    '<div><label for="tName">ชื่อทัวร์นาเมนต์</label><input id="tName" maxlength="60" value="'+E(tf.name)+'" placeholder="เช่น ศึกเกาะเสี่ยงโชค ม.3/1"></div>'+
+    '<div><label for="tClass">ห้องเรียน</label><select id="tClass"><option value="">เลือกห้องเรียน</option>'+cl.map(function(c){return '<option value="'+E(c.id)+'">'+E(c.name)+'</option>';}).join('')+'</select></div>'+
+    '<div><label for="tPts">แต้มตามอันดับ 1, 2, 3, ... (คั่นด้วยจุลภาค)</label><input id="tPts" value="'+E(tf.points)+'"></div>'+
+    '<div><label for="tJoin">แต้มเข้าร่วม (อันดับที่เหลือ)</label><input id="tJoin" type="number" min="0" max="50" value="'+E(tf.join)+'"></div>'+
+    '<button class="main" id="tMake" type="button">สร้างทัวร์นาเมนต์</button></div><p class="err" id="tErr"></p>';
+  var t='<h2>ทัวร์นาเมนต์ทั้งหมด</h2>'+(list.length?'<div class="row">'+list.map(function(x){return '<button class="small" type="button" data-tsel="'+E(x.id)+'" aria-pressed="'+(tourSel===x.id)+'">'+E(x.name)+(x.status==='ended'?' (จบแล้ว)':'')+'</button>';}).join('')+'</div>':'<p class="muted">ยังไม่มีทัวร์นาเมนต์</p>');
+  view.innerHTML=card(h)+'<div style="height:12px"></div>'+card(t)+'<div id="tourBox"></div>';$('tClass').value=classes[tf.classId]?tf.classId:'';
+  function rd(){tf.name=val('tName');tf.classId=$('tClass').value;tf.points=val('tPts');tf.join=$('tJoin').value;}
+  ['tName','tClass','tPts','tJoin'].forEach(function(id){$(id).onchange=rd;});
+  $('tMake').onclick=function(){rd();var pts=tf.points.split(/[,\s]+/).filter(function(x){return x!=='';}).map(Number);
+    if(!tf.name){$('tErr').textContent='ตั้งชื่อทัวร์นาเมนต์ก่อน';return;}if(!tf.classId){$('tErr').textContent='เลือกห้องเรียนก่อน';return;}
+    if(!pts.length||pts.some(function(x){return isNaN(x)||x<0;})){$('tErr').textContent='แต้มตามอันดับต้องเป็นตัวเลข คั่นด้วยจุลภาค';return;}
+    var id='t'+Date.now().toString(36);DB.set('tours/'+id,{name:tf.name,classId:tf.classId,className:classes[tf.classId].name,points:pts,join:Math.max(0,+tf.join||0),status:'active',createdAt:DB.now()}).then(function(){tourSel=id;tf.name='';draw();});};
+  view.querySelectorAll('[data-tsel]').forEach(function(b){b.onclick=function(){tourSel=b.getAttribute('data-tsel');draw();};});
+  if(tourSel&&tours[tourSel])showTour();
+}
+function showTour(){
+  var tr=tours[tourSel];tr.id=tourSel;var st=(classes[tr.classId]&&classes[tr.classId].students)||{},T=AKP.tourTable(tr,rooms,st),pt=AKP.tourPoints(tr);
+  var head=['อันดับ','เลขที่','ชื่อ'].concat(T.rounds.map(function(r){return 'รอบ '+r.n;})).concat(['ที่ 1 (ครั้ง)','รวมแต้ม']);
+  var rows=T.rows.map(function(x){return [x.rank,x.no||'',x.name].concat(x.pts.map(function(v){return v==null?'-':v;})).concat([x.firsts,x.total]);});
+  var h='<div class="row" style="justify-content:space-between"><h2>'+E(tr.name)+' · '+E(tr.className||'')+'</h2><span class="pill '+(tr.status==='ended'?'ended':'playing')+'">'+(tr.status==='ended'?'จบแล้ว':'กำลังแข่ง')+'</span></div>'+
+    '<p class="muted">แต้มตามอันดับ: '+pt.list.map(function(v,i){return 'ที่ '+(i+1)+' = '+v;}).join(' · ')+' · อันดับที่เหลือ = '+pt.join+' · ไม่ได้เล่นรอบนั้น = 0</p>'+
+    '<div class="row"><a class="btn main" href="host.html?tour='+encodeURIComponent(tourSel)+'" target="_blank" rel="noopener">แสดงตารางคะแนนบนจอฉาย</a><button id="tCsv" type="button">ดาวน์โหลดไฟล์ CSV</button>'+
+    '<button id="tEnd" type="button">'+(tr.status==='ended'?'เปิดทัวร์นาเมนต์อีกครั้ง':armLabel('tend','จบทัวร์นาเมนต์','กดอีกครั้งเพื่อจบ'))+'</button><button class="danger" id="tDel" type="button">'+armLabel('tdel','ลบทัวร์นาเมนต์','กดอีกครั้ง ห้องเกมยังอยู่แต่จะไม่ถูกนับแต้ม')+'</button></div>';
+  h+=T.rounds.length?'<div class="tablebox"><table><thead><tr><th>รอบ</th><th>ห้องเกม</th><th>กติกา</th><th>วันที่</th><th>สถานะ</th></tr></thead><tbody>'+T.rounds.map(function(r){var st0={lobby:'รอเริ่ม',playing:'กำลังเล่น',ended:'จบแล้ว'}[r.status]||r.status;
+    return '<tr><td>'+r.n+'</td><td><b>'+E(r.id)+'</b></td><td>'+E(rooms[r.id]?gameLabel(rooms[r.id]):'')+'</td><td>'+new Date(r.createdAt||0).toLocaleDateString('th-TH')+'</td><td><span class="pill '+E(r.status)+'">'+st0+(r.status==='ended'?'':' (ยังไม่นับแต้ม)')+'</span></td></tr>';}).join('')+'</tbody></table></div>':
+    '<div class="msg">ยังไม่มีรอบแข่ง ไปที่แท็บ ห้องเกม เลือกห้องเรียน '+E(tr.className||'')+' แล้วเลือกทัวร์นาเมนต์นี้ในช่อง ทัวร์นาเมนต์</div>';
+  h+='<h2>ตารางคะแนนสะสม</h2><div class="tablebox"><table><thead><tr>'+head.map(function(x,i){return '<th'+(i===2?'':' class="n"')+'>'+E(x)+'</th>';}).join('')+'</tr></thead><tbody>'+rows.map(function(r){return '<tr>'+r.map(function(x,i){return '<td'+(i===2?'':' class="n"')+'>'+(i===r.length-1?'<b>'+E(x)+'</b>':E(x))+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>';
+  $('tourBox').innerHTML='<div style="height:12px"></div>'+card(h);
+  $('tCsv').onclick=function(){csv('ทัวร์นาเมนต์_'+tr.name+'.csv',[head].concat(rows));};
+  $('tEnd').onclick=function(){if(tr.status==='ended')DB.update('tours/'+tourSel,{status:'active',endedAt:null});else arm('tend',function(){DB.update('tours/'+tourSel,{status:'ended',endedAt:DB.now()});});};
+  $('tDel').onclick=function(){arm('tdel',function(){DB.remove('tours/'+tourSel);tourSel='';});};
+}
+
+/* ---------- ห้องเรียน ---------- */
+var linkClass='';
+function classUrl(id){return location.href.replace(/admin\.html.*$/,'index.html')+'?class='+encodeURIComponent(id);}
+function classLinkHtml(id){var c=classes[id];return '<h2>ลิงก์ห้องเรียน '+E(c.name)+'</h2><p class="muted">ส่งลิงก์นี้ให้นักเรียนครั้งเดียวใช้ได้ตลอด เช่น ในกลุ่มไลน์ห้อง หรือพิมพ์คิวอาร์โค้ดติดหน้าห้อง นักเรียนแตะชื่อตัวเองครั้งแรก แล้วจะเห็นห้องเกมที่ครูเปิดให้ห้องเรียนนี้ ห้องที่เพื่อนสร้างไว้ และคะแนนทัวร์นาเมนต์ นักเรียนสร้างห้องเล่นกับเพื่อนหรือฝึกกับบอทเองได้จากหน้านั้น</p>'+
+  '<input id="clUrl" readonly value="'+E(classUrl(id))+'"><div class="row"><button id="clCopy" type="button">คัดลอกลิงก์</button><button id="clPng" type="button">ดาวน์โหลดคิวอาร์โค้ด</button><button class="small" id="clClose" type="button">ปิด</button></div><div id="clQr" style="background:#fff;padding:10px;border-radius:10px;align-self:flex-start"></div><p class="err" id="clMsg"></p>';}
+function bindClassLink(id){
+  var url=classUrl(id);if(location.protocol==='file:'){$('clQr').textContent='คิวอาร์โค้ดจะขึ้นเมื่อนำเกมขึ้นเว็บแล้ว ตอนนี้เปิดจากไฟล์ในเครื่อง มือถือเครื่องอื่นเปิดลิงก์นี้ไม่ได้';}else try{if(window.QRCode)new QRCode($('clQr'),{text:url,width:220,height:220,correctLevel:QRCode.CorrectLevel.M});else $('clQr').textContent='สร้างคิวอาร์โค้ดไม่ได้ ตรวจอินเทอร์เน็ต';}catch(e){$('clQr').textContent='สร้างคิวอาร์โค้ดไม่ได้';}
+  $('clCopy').onclick=function(){var i=$('clUrl');i.select();try{(navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(function(){$('clMsg').textContent='คัดลอกแล้ว';},function(){document.execCommand('copy');$('clMsg').textContent='คัดลอกแล้ว';});}catch(e){$('clMsg').textContent='กดค้างที่ลิงก์แล้วเลือกคัดลอก';}};
+  $('clPng').onclick=function(){var cv=$('clQr').querySelector('canvas'),img=$('clQr').querySelector('img'),src=cv?cv.toDataURL('image/png'):(img?img.src:'');if(!src)return;var a=document.createElement('a');a.href=src;a.download='คิวอาร์โค้ด_'+classes[id].name+'.png';document.body.appendChild(a);a.click();a.remove();};
+  $('clClose').onclick=function(){linkClass='';draw();};
+}
+function drawClasses(){
+  var list=AKP.list(classes).sort(function(a,b){return String(a.name).localeCompare(String(b.name));}),ec=editClass;
+  var names=ec&&ec.id&&classes[ec.id]?AKP.list(classes[ec.id].students).sort(function(a,b){return (a.no||0)-(b.no||0);}).map(function(s){return s.name;}).join('\n'):(ec?ec.names||'':'');
+  var h=ec?'<h2>'+(ec.id?'แก้ไขห้องเรียน':'เพิ่มห้องเรียน')+'</h2><div><label for="cName">ชื่อห้อง เช่น ม.3/1</label><input id="cName" maxlength="40" value="'+E(ec.id&&classes[ec.id]?classes[ec.id].name:'')+'"></div>'+
+      '<div><label for="cNames">รายชื่อนักเรียน บรรทัดละ 1 คน เรียงตามเลขที่ (คัดลอกจาก Excel มาวางได้)</label><textarea id="cNames" rows="12">'+E(names)+'</textarea></div><p class="err" id="cErr"></p><div class="row"><button class="main" id="cSave" type="button">บันทึกห้องเรียน</button><button id="cCancel" type="button">ยกเลิก</button></div>'
+    :'<h2>ห้องเรียน</h2><button class="main" id="cAdd" type="button" style="align-self:flex-start">เพิ่มห้องเรียน</button>'+(list.length?'<div class="tablebox"><table><thead><tr><th>ชื่อห้อง</th><th class="n">จำนวนนักเรียน</th><th>จัดการ</th></tr></thead><tbody>'+list.map(function(c){
+      return '<tr><td><b>'+E(c.name)+'</b></td><td class="n">'+Object.keys(c.students||{}).length+'</td><td><div class="row"><button class="small main" data-link="'+E(c.id)+'" type="button">ลิงก์ห้องเรียน</button><button class="small" data-ed="'+E(c.id)+'" type="button">แก้ไขรายชื่อ</button><button class="small danger" data-del="'+E(c.id)+'" type="button">'+armLabel('dc'+c.id,'ลบ','กดอีกครั้งเพื่อลบ')+'</button></div></td></tr>';}).join('')+'</tbody></table></div>':'<p class="muted">ยังไม่มีห้องเรียน เพิ่มห้องเรียนเพื่อให้นักเรียนแตะชื่อตัวเองตอนเข้าห้องเกม</p>');
+  view.innerHTML=card(h)+(!ec&&linkClass&&classes[linkClass]?'<div style="height:12px"></div>'+card(classLinkHtml(linkClass)):'');
+  if(!ec&&linkClass&&classes[linkClass])bindClassLink(linkClass);
+  if(ec){
+    $('cCancel').onclick=function(){editClass=null;draw();};
+    $('cSave').onclick=function(){var name=val('cName'),lines=$('cNames').value.split(/\r?\n/).map(function(s){return s.replace(/^\s*\d+[\.\)\s]+/,'').replace(/\t/g,' ').trim();}).filter(function(s){return s;});
+      if(!name){$('cErr').textContent='กรอกชื่อห้องก่อน';return;}if(!lines.length){$('cErr').textContent='ใส่รายชื่อนักเรียนอย่างน้อย 1 คน';return;}
+      var st={};lines.forEach(function(n,i){st['s'+('00'+(i+1)).slice(-3)]={no:i+1,name:n.slice(0,40)};});
+      var id=ec.id||('c'+Date.now().toString(36));DB.set('classes/'+id,{name:name,students:st,updatedAt:DB.now()}).then(function(){editClass=null;draw();});};
+  }else{
+    $('cAdd').onclick=function(){editClass={};draw();};
+    view.querySelectorAll('[data-ed]').forEach(function(b){b.onclick=function(){editClass={id:b.getAttribute('data-ed')};draw();};});
+    view.querySelectorAll('[data-link]').forEach(function(b){b.onclick=function(){linkClass=b.getAttribute('data-link');draw();};});
+    view.querySelectorAll('[data-del]').forEach(function(b){b.onclick=function(){var c=b.getAttribute('data-del');arm('dc'+c,function(){DB.remove('classes/'+c);});};});
+  }
+}
+
+/* ---------- คลังโจทย์ ---------- */
+function installStarter(){var o={};AKP.starter().forEach(function(q,i){o['q'+('00'+(i+1)).slice(-3)]=q;});return DB.set('questions',o);}
+function drawQuestions(){
+  if(editQ)return drawQEditor();
+  var all=AKP.list(questions),list=all.filter(function(q){return (!qZone||(+q.zone)===qZone)&&(!qCat||AKP.catOf(q)===qCat);}).sort(function(a,b){return (a.zone-b.zone)||String(a.id).localeCompare(String(b.id));});
+  var h='<h2>คลังโจทย์ ('+all.length+' ข้อ)</h2><p class="muted">ระบบคำนวณความน่าจะเป็นจากผลลัพธ์ที่ครูเลือกให้อัตโนมัติ นักเรียนตอบเป็นเศษส่วนที่มีค่าเท่ากันได้ทุกแบบ · โจทย์ในคลังจะถูกใช้เมื่อห้องเกมตั้งแหล่งโจทย์เป็น โจทย์ของครู หรือ ผสม (โจทย์แบบ 2 เหตุการณ์ ระบบจะสุ่มถามเหตุการณ์ ก หรือ ข)</p><div class="row">'+
+    '<button class="main" id="qAdd" type="button">เพิ่มโจทย์</button><button id="qImp" type="button">นำเข้าจาก Excel</button>'+(all.length?'<button class="small danger" id="qReset" type="button">'+armLabel('qreset','คืนค่าโจทย์เริ่มต้น 40 ข้อ','กดอีกครั้ง โจทย์เดิมทั้งหมดจะถูกแทนที่')+'</button>':'<button class="go" id="qInstall" type="button">ติดตั้งโจทย์เริ่มต้น 40 ข้อ</button>')+'</div>'+
+    '<div class="row">'+[0,1,2,3,4].map(function(z){return '<button class="small" type="button" data-z="'+z+'" aria-pressed="'+(qZone===z)+'">'+(z?AKP.ZONES[z-1].name+' '+AKP.ZONES[z-1].label:'ทุกโซน')+'</button>';}).join('')+'</div>'+
+    '<div class="row"><button class="small" type="button" data-c="" aria-pressed="'+(qCat==='')+'">ทุกหมวด</button>'+AKP.CATS.map(function(c){return '<button class="small" type="button" data-c="'+c.id+'" aria-pressed="'+(qCat===c.id)+'">'+E(c.name)+'</button>';}).join('')+'</div>';
+  h+=list.length?'<div class="tablebox"><table><thead><tr><th>โซน</th><th>หมวด</th><th>การทดลองสุ่ม</th><th>เหตุการณ์ ก</th><th>เหตุการณ์ ข</th><th>ใช้งาน</th><th>จัดการ</th></tr></thead><tbody>'+list.map(function(q){
+    function ev(o){return E(o.text)+'<br><span class="muted">'+AKP.prob(q,o)+'</span>';}
+    return '<tr><td>'+q.zone+'</td><td>'+E(AKP.CAT_NAME[AKP.catOf(q)]||'')+'</td><td>'+E(q.title)+'<br><span class="muted">'+E(AKP.DEVICES[q.device]||'')+' · ผลลัพธ์ '+AKP.arr(q.outcomes).length+' แบบ</span></td><td>'+ev(q.ev||q.safe)+'</td><td>'+(q.ev?'-':ev(q.risk))+'</td>'+
+      '<td><button class="small" data-act="'+E(q.id)+'" type="button" aria-pressed="'+(q.active!==false)+'">'+(q.active!==false?'ใช้':'ปิด')+'</button></td><td><div class="row"><button class="small" data-ed="'+E(q.id)+'" type="button">แก้ไข</button><button class="small danger" data-del="'+E(q.id)+'" type="button">'+armLabel('dq'+q.id,'ลบ','กดอีกครั้ง')+'</button></div></td></tr>';}).join('')+'</tbody></table></div>':'<p class="muted">ยังไม่มีโจทย์ในโซนหรือหมวดนี้</p>';
+  view.innerHTML=card(h);
+  $('qAdd').onclick=function(){var d='die';editQ={id:null,single:true,zone:qZone||2,cat:qCat||'dice',device:d,title:'',outcomes:AKP.presetOutcomes(d),safe:{text:'',fav:[],move:2},risk:{text:'',fav:[],move:5},active:true};draw();};
+  $('qImp').onclick=function(){editQ={imp:true};draw();};
+  if($('qInstall'))$('qInstall').onclick=function(){installStarter();};
+  if($('qReset'))$('qReset').onclick=function(){arm('qreset',function(){installStarter();});};
+  view.querySelectorAll('[data-z]').forEach(function(b){b.onclick=function(){qZone=+b.getAttribute('data-z');draw();};});
+  view.querySelectorAll('[data-c]').forEach(function(b){b.onclick=function(){qCat=b.getAttribute('data-c');draw();};});
+  view.querySelectorAll('[data-act]').forEach(function(b){b.onclick=function(){var id=b.getAttribute('data-act');DB.set('questions/'+id+'/active',questions[id].active===false);};});
+  view.querySelectorAll('[data-ed]').forEach(function(b){b.onclick=function(){var id=b.getAttribute('data-ed'),q=JSON.parse(JSON.stringify(questions[id]));q.id=id;q.outcomes=AKP.arr(q.outcomes);if(q.ev){q.single=true;q.safe={text:q.ev.text,fav:AKP.fav(q.ev),move:2};q.risk={text:'',fav:[],move:5};delete q.ev;}q.safe.fav=AKP.fav(q.safe);q.risk.fav=AKP.fav(q.risk);q.cat=AKP.catOf(q);editQ=q;draw();};});
+  view.querySelectorAll('[data-del]').forEach(function(b){b.onclick=function(){var id=b.getAttribute('data-del');arm('dq'+id,function(){DB.remove('questions/'+id);});};});
+}
+function drawQEditor(){
+  if(editQ.imp)return drawImport();
+  var q=editQ,n=q.outcomes.length;
+  function favs(key){return '<div class="favs" id="f_'+key+'">'+q.outcomes.map(function(o,i){return '<label><input type="checkbox" data-i="'+i+'"'+(q[key].fav.indexOf(i)>=0?' checked':'')+'>'+E(o)+'</label>';}).join('')+'</div><p class="muted">ความน่าจะเป็น: <b id="p_'+key+'">'+q[key].fav.length+'/'+n+'</b></p>';}
+  function route(key,name){return '<div class="card" style="border-color:'+(key==='safe'?'var(--go-deep)':'var(--risk)')+'"><h2>'+name+'</h2><div><label for="t_'+key+'">ข้อความเหตุการณ์</label><input id="t_'+key+'" maxlength="80" value="'+E(q[key].text)+'"></div>'+
+    '<input id="m_'+key+'" type="hidden" value="'+q[key].move+'"><div><label>ติ๊กผลลัพธ์ที่ทำให้เหตุการณ์นี้เกิดขึ้น</label>'+favs(key)+'</div></div>';}
+  view.innerHTML=card('<h2>'+(q.id?'แก้ไขโจทย์':'เพิ่มโจทย์')+'</h2><div class="form">'+
+    '<div><label for="qZ">โซน</label><select id="qZ">'+AKP.ZONES.map(function(z,i){return '<option value="'+(i+1)+'">'+z.name+' '+z.label+'</option>';}).join('')+'</select></div>'+
+    '<div><label for="qC">หมวดโจทย์</label><select id="qC">'+AKP.CATS.map(function(c){return '<option value="'+c.id+'">'+E(c.name)+'</option>';}).join('')+'</select></div>'+
+    '<div><label for="qK">จำนวนเหตุการณ์ในโจทย์</label><select id="qK"><option value="1">1 เหตุการณ์</option><option value="2">2 เหตุการณ์ (ระบบสุ่มถาม 1 เหตุการณ์)</option></select></div>'+
+    '<div><label for="qD">อุปกรณ์สุ่ม</label><select id="qD">'+Object.keys(AKP.DEVICES).map(function(k){return '<option value="'+k+'">'+AKP.DEVICES[k]+'</option>';}).join('')+'</select></div></div>'+
+    '<div><label for="qT">คำอธิบายการทดลองสุ่ม</label><input id="qT" maxlength="120" value="'+E(q.title)+'" placeholder="เช่น ทอยลูกเต๋า 1 ลูก 1 ครั้ง"></div>'+
+    '<div><label for="qO">ผลลัพธ์ทั้งหมดที่เป็นไปได้ บรรทัดละ 1 แบบ แต่ละแบบมีโอกาสเกิดเท่ากัน (ของซ้ำให้พิมพ์ซ้ำ เช่น แดง 3 บรรทัด)</label><textarea id="qO" rows="5">'+E(q.outcomes.join('\n'))+'</textarea><button class="small" id="qApply" type="button" style="margin-top:6px">ใช้รายการผลลัพธ์นี้</button></div>'+
+    '<div class="two">'+route('safe',q.single?'เหตุการณ์':'เหตุการณ์ ก')+(q.single?'':route('risk','เหตุการณ์ ข'))+'</div><p class="err" id="qErr"></p><div class="row"><button class="main" id="qSave" type="button">บันทึกโจทย์</button><button id="qCancel" type="button">ยกเลิก</button></div>');
+  $('qZ').value=String(q.zone);$('qC').value=q.cat||'dice';$('qD').value=q.device;$('qK').value=q.single?'1':'2';
+  var KS=function(){return q.single?['safe']:['safe','risk'];};
+  function read(){q.zone=+$('qZ').value;q.cat=$('qC').value;q.title=val('qT');KS().forEach(function(k){q[k].text=val('t_'+k);q[k].move=Math.max(1,Math.min(10,parseInt($('m_'+k).value,10)||1));
+    q[k].fav=Array.prototype.filter.call($('f_'+k).querySelectorAll('input'),function(c){return c.checked;}).map(function(c){return +c.getAttribute('data-i');});$('p_'+k).textContent=q[k].fav.length+'/'+q.outcomes.length;});}
+  KS().forEach(function(k){$('f_'+k).onchange=read;});
+  $('qC').onchange=read;$('qK').onchange=function(){read();q.single=$('qK').value==='1';draw();};
+  $('qD').onchange=function(){read();q.device=$('qD').value;if(AKP.DEVICE_CAT[q.device])q.cat=AKP.DEVICE_CAT[q.device];q.outcomes=AKP.presetOutcomes(q.device);q.safe.fav=[];q.risk.fav=[];draw();};
+  $('qApply').onclick=function(){read();var o=$('qO').value.split(/\r?\n/).map(function(s){return s.trim();}).filter(function(s){return s;});if(o.length<2){$('qErr').textContent='ต้องมีผลลัพธ์อย่างน้อย 2 แบบ';return;}q.outcomes=o.slice(0,60);q.safe.fav=[];q.risk.fav=[];draw();};
+  $('qCancel').onclick=function(){editQ=null;draw();};
+  $('qSave').onclick=function(){read();
+    if(!q.title||!q.safe.text||(!q.single&&!q.risk.text)){$('qErr').textContent='กรอกคำอธิบายการทดลองและข้อความเหตุการณ์ให้ครบ';return;}
+    if(q.single){var d1={zone:q.zone,cat:q.cat||AKP.catOf(q),device:q.device,title:q.title,outcomes:q.outcomes,active:q.active!==false,ev:{text:q.safe.text,fav:q.safe.fav}};
+      return DB.set('questions/'+(q.id||('u'+Date.now().toString(36))),d1).then(function(){editQ=null;draw();});}
+    var data={zone:q.zone,cat:q.cat||AKP.catOf(q),device:q.device,title:q.title,outcomes:q.outcomes,active:q.active!==false,safe:{text:q.safe.text,fav:q.safe.fav,move:q.safe.move},risk:{text:q.risk.text,fav:q.risk.fav,move:q.risk.move}};
+    var id=q.id||('u'+Date.now().toString(36));DB.set('questions/'+id,data).then(function(){editQ=null;draw();});};
+}
+
+/* ---------- นำเข้าโจทย์จาก Excel ---------- */
+var IMP_HEAD=['หมวด','การทดลองสุ่ม','ผลลัพธ์ทั้งหมด (คั่นด้วย ; )','เหตุการณ์','ผลลัพธ์ที่ทำให้เกิดเหตุการณ์ (คั่นด้วย ; )'],impRows=null;
+function catFrom(x){x=String(x||'').trim();if(!x)return null;var hit=null;AKP.CATS.forEach(function(c){if(x===c.id||x===c.name||x===(AKP.CAT_SHORT||{})[c.id])hit=c.id;});if(!hit)AKP.CATS.forEach(function(c){if(!hit&&(c.name.indexOf(x)>=0||x.indexOf(c.name)>=0))hit=c.id;});return hit;}
+var CAT_DEV={coin:'coin',dice:'die',spinner:'spinner',ball:'bag',candy:'bag',card:'card',arrange:'card',group:'card',combo:'card'};
+function parseRows(rows){
+  return rows.filter(function(r){return r&&r.some(function(x){return String(x==null?'':x).trim();});}).filter(function(r){return String(r[0]||'').trim()!==IMP_HEAD[0];}).map(function(r,i){
+    var cat=catFrom(r[0]),title=String(r[1]||'').trim(),oc=String(r[2]||'').split(/[;\n]/).map(function(x){return x.trim();}).filter(function(x){return x;}),ev=String(r[3]||'').trim(),fl=String(r[4]||'').split(/[;\n]/).map(function(x){return x.trim();}).filter(function(x){return x;});
+    var err='';if(!cat)err='ไม่รู้จักหมวด';else if(!title)err='ไม่มีการทดลองสุ่ม';else if(oc.length<2)err='ผลลัพธ์ทั้งหมดต้องมีอย่างน้อย 2 แบบ';else if(oc.length>60)err='ผลลัพธ์เกิน 60 แบบ';else if(!ev)err='ไม่มีเหตุการณ์';
+    var miss=fl.filter(function(x){return oc.indexOf(x)<0;});if(!err&&miss.length)err='ไม่พบ "'+miss[0]+'" ในผลลัพธ์ทั้งหมด';
+    var fav=[];oc.forEach(function(o,j){if(fl.indexOf(o)>=0)fav.push(j);});
+    return {no:i+1,cat:cat,title:title,oc:oc,ev:ev,fav:fav,err:err};});
+}
+function drawImport(){
+  var h='<h2>นำเข้าโจทย์จาก Excel</h2><ol style="margin:0;padding-left:22px"><li>กด ดาวน์โหลดแบบฟอร์ม แล้วเปิดด้วย Excel หรือ Google Sheets</li><li>กรอก 1 แถวต่อ 1 โจทย์ ผลลัพธ์แต่ละแบบคั่นด้วยเครื่องหมาย ; (ของซ้ำให้พิมพ์ซ้ำ เช่น แดง;แดง;แดง;ฟ้า)</li><li>บันทึกไฟล์ แล้วกด เลือกไฟล์ หรือคัดลอกตารางจาก Excel มาวางในช่องด้านล่าง</li></ol>'+
+    '<p class="muted">หมวดที่ใช้ได้: '+AKP.CATS.map(function(c){return E(c.name);}).join(', ')+'</p>'+
+    '<div class="row"><button id="tplDown" type="button">ดาวน์โหลดแบบฟอร์ม</button><label class="btn" style="margin:0;cursor:pointer">เลือกไฟล์ (.xlsx หรือ .csv)<input id="impFile" type="file" accept=".xlsx,.xls,.csv" hidden></label></div>'+
+    '<div><label for="impPaste">หรือวางตารางที่คัดลอกจาก Excel</label><textarea id="impPaste" rows="4" placeholder="หมวด [แท็บ] การทดลองสุ่ม [แท็บ] ผลลัพธ์ทั้งหมด [แท็บ] เหตุการณ์ [แท็บ] ผลลัพธ์ที่ทำให้เกิดเหตุการณ์"></textarea><button class="small" id="impRead" type="button" style="margin-top:6px">ตรวจข้อมูลที่วาง</button></div><p class="err" id="impErr"></p>';
+  if(impRows){var ok=impRows.filter(function(r){return !r.err;});
+    h+='<h2>ตรวจข้อมูล ('+ok.length+' ข้อใช้ได้ จาก '+impRows.length+' ข้อ)</h2><div class="tablebox"><table><thead><tr><th>แถว</th><th>หมวด</th><th>การทดลองสุ่ม</th><th>เหตุการณ์</th><th>ความน่าจะเป็น</th><th>สถานะ</th></tr></thead><tbody>'+
+      impRows.map(function(r){return '<tr><td>'+r.no+'</td><td>'+E(AKP.CAT_NAME[r.cat]||'-')+'</td><td>'+E(r.title)+'</td><td>'+E(r.ev)+'</td><td>'+(r.err?'-':r.fav.length+'/'+r.oc.length)+'</td><td>'+(r.err?'<span class="err">'+E(r.err)+'</span>':'ใช้ได้')+'</td></tr>';}).join('')+'</tbody></table></div>'+
+      '<button class="main" id="impSave" type="button"'+(ok.length?'':' disabled')+'>เพิ่มโจทย์ '+ok.length+' ข้อเข้าคลัง</button>';}
+  h+='<button id="impBack" type="button">กลับไปคลังโจทย์</button>';
+  view.innerHTML=card(h);
+  $('impBack').onclick=function(){impRows=null;editQ=null;draw();};
+  $('tplDown').onclick=function(){var rows=[IMP_HEAD,['ลูกเต๋า','ทอยลูกเต๋า 1 ลูก 1 ครั้ง','1;2;3;4;5;6','ได้แต้มคู่','2;4;6'],['ลูกบอลสี','หยิบลูกบอล 1 ลูกจากถุงที่มีสีแดง 3 ลูก สีฟ้า 2 ลูก','แดง;แดง;แดง;ฟ้า;ฟ้า','ได้สีแดง','แดง']];
+    if(window.XLSX){var wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:14},{wch:44},{wch:30},{wch:22},{wch:30}];XLSX.utils.book_append_sheet(wb,ws,'โจทย์');XLSX.writeFile(wb,'แบบฟอร์มนำเข้าโจทย์.xlsx');}
+    else csv('แบบฟอร์มนำเข้าโจทย์.csv',rows);};
+  $('impFile').onchange=function(){var f=this.files[0];if(!f)return;var rd=new FileReader();
+    if(/\.csv$/i.test(f.name)){rd.onload=function(){impRows=parseRows(rd.result.replace(/^\uFEFF/,'').split(/\r?\n/).map(function(l){return csvLine(l);}));draw();};rd.readAsText(f);}
+    else{if(!window.XLSX){$('impErr').textContent='เปิดไฟล์ Excel ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่ หรือใช้วิธีคัดลอกมาวาง';return;}
+      rd.onload=function(){try{var wb=XLSX.read(new Uint8Array(rd.result),{type:'array'}),ws=wb.Sheets[wb.SheetNames[0]];impRows=parseRows(XLSX.utils.sheet_to_json(ws,{header:1,defval:''}));draw();}catch(e){$('impErr').textContent='อ่านไฟล์ไม่สำเร็จ';}};rd.readAsArrayBuffer(f);}
+    this.value='';};
+  $('impRead').onclick=function(){var t=$('impPaste').value;if(!t.trim()){$('impErr').textContent='ยังไม่ได้วางข้อมูล';return;}impRows=parseRows(t.split(/\r?\n/).map(function(l){return l.split('\t');}));draw();};
+  if($('impSave'))$('impSave').onclick=function(){var u={},k=Date.now();impRows.filter(function(r){return !r.err;}).forEach(function(r,i){u['questions/x'+(k+i).toString(36)]={zone:2,cat:r.cat,device:CAT_DEV[r.cat]||'card',title:r.title,outcomes:r.oc,active:true,ev:{text:r.ev,fav:r.fav}};});
+    DB.update('',u).then(function(){impRows=null;editQ=null;qCat='';draw();});};
+}
+function csvLine(l){var out=[],cur='',q=false;for(var i=0;i<l.length;i++){var ch=l[i];if(q){if(ch==='"'){if(l[i+1]==='"'){cur+='"';i++;}else q=false;}else cur+=ch;}else if(ch==='"')q=true;else if(ch===','){out.push(cur);cur='';}else cur+=ch;}out.push(cur);return out;}
+
+/* ---------- รายงาน ---------- */
+function drawReports(){
+  var sw='<div class="row"><button class="small" type="button" data-rm="room" aria-pressed="'+(repMode==='room')+'">รายห้องเกม</button><button class="small" type="button" data-rm="class" aria-pressed="'+(repMode==='class')+'">รายห้องเรียน รวมหลายคาบ</button></div>';
+  if(repMode==='class')return drawClassRep(sw);
+  var list=AKP.list(rooms).sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
+  if(repCode&&!rooms[repCode])repCode='';
+  var h='<h2>รายงานผล</h2><div class="form"><div><label for="rpSel">เลือกห้องเกม</label><select id="rpSel"><option value="">เลือกห้อง</option>'+list.map(function(r){return '<option value="'+E(r.id)+'">'+E(r.id)+' · '+E(r.className||'ไม่ระบุห้อง')+' · '+E(gameLabel(r))+'</option>';}).join('')+'</select></div><button id="rpLoad" type="button">โหลดข้อมูลล่าสุด</button></div>';
+  view.innerHTML=card(sw+h)+'<div id="rep"></div>';$('rpSel').value=repCode;bindRm();
+  $('rpSel').onchange=function(){repCode=$('rpSel').value;repData=null;loadRep();};$('rpLoad').onclick=function(){repData=null;loadRep();};
+  if(repCode){if(repData)showRep();else loadRep();}
+}
+function bindRm(){view.querySelectorAll('[data-rm]').forEach(function(b){b.onclick=function(){repMode=b.getAttribute('data-rm');draw();};});}
+/* รายงานรวมหลายคาบของห้องเรียน: รวมทุกห้องเกมที่ผูกกับห้องเรียนนี้ */
+function drawClassRep(sw){
+  var cl=AKP.list(classes).sort(function(a,b){return String(a.name).localeCompare(String(b.name));});if(repClass&&!classes[repClass])repClass='';
+  view.innerHTML=card(sw+'<h2>รายงานรวมหลายคาบ</h2><p class="muted">รวมผลจากทุกห้องเกมที่สร้างโดยเลือกห้องเรียนนี้ (ห้องเกมที่ลบไปแล้วจะไม่ถูกนับ)</p><div class="form"><div><label for="rcSel">เลือกห้องเรียน</label><select id="rcSel"><option value="">เลือกห้องเรียน</option>'+cl.map(function(c){return '<option value="'+E(c.id)+'">'+E(c.name)+'</option>';}).join('')+'</select></div><button id="rcLoad" type="button">โหลดข้อมูลล่าสุด</button></div>')+'<div id="rep"></div>';
+  bindRm();$('rcSel').value=repClass;$('rcSel').onchange=function(){repClass=$('rcSel').value;classData=null;loadClassRep();};$('rcLoad').onclick=function(){classData=null;loadClassRep();};
+  if(repClass){if(classData)showClassRep();else loadClassRep();}
+}
+function loadClassRep(){
+  if(!repClass){$('rep').innerHTML='';return;}
+  var rs=AKP.list(rooms).filter(function(r){return r.classId===repClass;}).sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0);});
+  Promise.all(rs.map(function(r){return DB.get('results/'+r.id).then(function(v){return {room:r,res:AKP.list(v||{})};});})).then(function(d){classData=d;if(tab==='reports'&&repMode==='class')showClassRep();});
+}
+function showClassRep(){
+  var el=$('rep');if(!el||!classData)return;var c=classes[repClass]||{},st=AKP.list(c.students).sort(function(a,b){return (a.no||0)-(b.no||0);}),cats=AKP.CATS.map(function(x){return x.id;});
+  var by={},tot={n:0,ok:0,sN:0,sK:0,sF:0,steps:0};
+  function cnt(x){var n=1,ok=x.okS?1:0;if(x.rText){n++;if(x.okR)ok++;}return [n,ok];}
+  classData.forEach(function(d){d.res.forEach(function(x){var o=by[x.sid]||(by[x.sid]={n:0,ok:0,cat:{},rooms:{},sN:0,sK:0,sF:0});var k=cnt(x);o.n+=k[0];o.ok+=k[1];o.rooms[d.room.id]=1;tot.n+=k[0];tot.ok+=k[1];
+    var cc=o.cat[x.cat||'dice']||(o.cat[x.cat||'dice']={n:0,ok:0});cc.n+=k[0];cc.ok+=k[1];
+    if(x.steps&&!x.okS){if(!x.stepN){o.sN++;tot.sN++;}else if(!x.stepK){o.sK++;tot.sK++;}else{o.sF++;tot.sF++;}}});});
+  var used=cats.filter(function(k){return st.some(function(s){return by[s.id]&&by[s.id].cat[k];});});
+  var head=['เลขที่','ชื่อ','จำนวนคาบ','ตอบทั้งหมด','ร้อยละถูก'].concat(used.map(function(k){return AKP.CAT_NAME[k];})).concat(['พลาดนับผลลัพธ์ทั้งหมด','พลาดนับเหตุการณ์','พลาดเขียนเศษส่วน']);
+  var rows=st.map(function(s){var o=by[s.id]||{n:0,ok:0,cat:{},rooms:{},sN:0,sK:0,sF:0};return [s.no||'',s.name,Object.keys(o.rooms).length,o.n,pct(o.ok,o.n)].concat(used.map(function(k){var cc=o.cat[k];return cc?pct(cc.ok,cc.n):'-';})).concat([o.sN,o.sK,o.sF]);});
+  var trend=classData.map(function(d){var n=0,ok=0;d.res.forEach(function(x){var k=cnt(x);n+=k[0];ok+=k[1];});var dt=new Date(d.room.createdAt||0);return [dt.toLocaleDateString('th-TH'),d.room.id,gameLabel(d.room),AKP.list(d.room.players).filter(function(p){return !p.bot;}).length,n,pct(ok,n)];});
+  var thead=['วันที่','ห้องเกม','กติกา','ผู้เล่น','คำตอบ','ร้อยละถูก'];
+  function table(hd,rw){return '<div class="tablebox"><table><thead><tr>'+hd.map(function(x,i){return '<th'+(i>1?' class="n"':'')+'>'+E(x)+'</th>';}).join('')+'</tr></thead><tbody>'+rw.map(function(r){return '<tr>'+r.map(function(x,i){return '<td'+(i>1?' class="n"':'')+'>'+E(x)+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>';}
+  el.innerHTML='<div style="height:12px"></div>'+card('<h2>สรุป '+E(c.name||'')+'</h2><div class="stat"><div><span class="muted">จำนวนคาบ (ห้องเกม)</span><b>'+classData.length+'</b></div><div><span class="muted">ตอบทั้งหมด</span><b>'+tot.n+'</b></div><div><span class="muted">ร้อยละถูก</span><b>'+pct(tot.ok,tot.n)+'</b></div></div>'+
+    (tot.sN+tot.sK+tot.sF?'<div class="msg">จุดที่พลาดรวม: นับผลลัพธ์ทั้งหมดไม่ครบ '+tot.sN+' ครั้ง · นับผลลัพธ์ของเหตุการณ์ผิด '+tot.sK+' ครั้ง · เขียนเศษส่วนผิด '+tot.sF+' ครั้ง</div>':''))+
+    '<div style="height:12px"></div>'+card('<div class="row" style="justify-content:space-between"><h2>ผลรายคน แยกหมวด</h2><button class="small" id="csvC1" type="button">ดาวน์โหลดไฟล์ CSV</button></div>'+table(head,rows))+
+    '<div style="height:12px"></div>'+card('<div class="row" style="justify-content:space-between"><h2>พัฒนาการแต่ละคาบ</h2><button class="small" id="csvC2" type="button">ดาวน์โหลดไฟล์ CSV</button></div>'+(trend.length?table(thead,trend):'<p class="muted">ยังไม่มีห้องเกมของห้องเรียนนี้</p>'));
+  var SVQ=['เกมนี้สนุก','เข้าใจเรื่องความน่าจะเป็นมากขึ้น','โจทย์ยากง่ายพอดี','อยากเล่นเกมนี้อีก'],sva=[];classData.forEach(function(d){AKP.list(d.room.survey).forEach(function(v){sva.push(AKP.arr(v.a));});});
+  if(sva.length)el.innerHTML+='<div style="height:12px"></div>'+card('<h2>แบบสอบถามความพึงพอใจรวมทุกคาบ (ตอบ '+sva.length+' ครั้ง คะแนนเต็ม 5)</h2><div class="stat">'+SVQ.map(function(t,i){var sm=0;sva.forEach(function(a){sm+=+a[i]||0;});return '<div><span class="muted">'+E(t)+'</span><b>'+(sm/sva.length).toFixed(2)+'</b></div>';}).join('')+'</div>');
+  $('csvC1').onclick=function(){csv('ผลรายคนหลายคาบ_'+(c.name||'')+'.csv',[head].concat(rows));};$('csvC2').onclick=function(){csv('พัฒนาการรายคาบ_'+(c.name||'')+'.csv',[thead].concat(trend));};
+}
+function loadRep(){if(!repCode){$('rep').innerHTML='';return;}DB.get('results/'+repCode).then(function(v){repData=AKP.list(v||{});if(tab==='reports')showRep();});}
+function pct(a,b){return b?Math.round(a/b*100)+'%':'-';}
+function showRep(){
+  var r=rooms[repCode],el=$('rep');if(!r||!el)return;var ps=AKP.list(r.players).sort(function(a,b){return (a.no||0)-(b.no||0)||String(a.name).localeCompare(String(b.name));}),h='<div style="height:12px"></div>';
+  ps=ps.filter(function(p){return !p.bot;});
+  var team=AKP.isTeamRoom(r),ok=0,tr=0,land=AKP.rule(r,'land');ps.forEach(function(p){ok+=p.ok||0;tr+=p.tries||0;});
+  var box=['<div><span class="muted">ผู้เล่น</span><b>'+ps.length+' คน</b></div>','<div><span class="muted">ตอบถูกเฉลี่ย</span><b>'+pct(ok,tr)+'</b></div>'];
+  var stl=AKP.standing(r),st0=stl[0];box.push('<div><span class="muted">อันดับ 1</span><b>'+E(st0?st0.name:'-')+'</b></div>');
+  h+=card('<h2>สรุป ห้อง '+E(repCode)+' · '+E(r.className||'ไม่ระบุห้อง')+' · '+E(gameLabel(r))+'</h2><div class="stat">'+box.join('')+'</div><p class="muted">กติกา: '+E(AKP.rulesList(r).join(' · '))+'</p>');
+  /* อันดับคะแนนรวม */
+  h+='<div style="height:12px"></div>'+card('<h2>อันดับคะแนนรวม'+(team?' (ทีม)':'')+'</h2><p class="muted">'+E(AKP.scoreTextFor(r))+'</p><div class="tablebox"><table><thead><tr><th class="n">อันดับ</th><th>'+(team?'ทีม':'ชื่อ')+'</th><th>ที่มาของคะแนน</th><th class="n">คะแนนรวม</th></tr></thead><tbody>'+
+    stl.map(function(x,i){return '<tr><td class="n">'+(i+1)+'</td><td>'+E(x.name)+(x.bot?' (บอท)':'')+'</td><td>'+E(x.out?'ออกจากเกม':x.sc.parts.map(function(p){return p[0];}).join(' · '))+'</td><td class="n">'+E(x.out?'-':x.score)+'</td></tr>';}).join('')+'</tbody></table></div>');
+  var sc={};stl.forEach(function(x){sc[x.id]=x;});
+  var head=['เลขที่','ชื่อ','ทีม','ตอบถูก','ตอบทั้งหมด','ร้อยละถูก','จำนวนตาที่ทอย',team?'คะแนนรวมของทีม':'คะแนนรวม','ดาว'].concat(land==='flag'?['แย่งช่องได้ (ครั้ง)']:[]),rows;
+  rows=ps.map(function(p){var e=sc[team?'t'+p.team:p.id];var row=[p.no||'',p.name,team&&p.team>=0?AKP.TEAMS[p.team].name:'',p.ok||0,p.tries||0,pct(p.ok||0,p.tries||0),p.turns||0,e?(e.out?'ออกจากเกม':e.score):'-',e?e.stars:0];if(land==='flag')row.push(p.steals||0);return row;});
+  h+='<div style="height:12px"></div>'+card('<div class="row" style="justify-content:space-between"><h2>ผลรายคน</h2><button class="small" id="csv1" type="button">ดาวน์โหลดไฟล์ CSV (เปิดใน Google Sheets ได้)</button></div><div class="tablebox"><table><thead><tr>'+head.map(function(x,i){return (team||i!==2)?'<th'+(i===1||i===2?'':' class="n"')+'>'+x+'</th>':'';}).join('')+'</tr></thead><tbody>'+
+    rows.map(function(rw){return '<tr>'+rw.map(function(x,i){return (team||i!==2)?'<td'+(i===1||i===2?'':' class="n"')+'>'+E(x)+'</td>':'';}).join('')+'</tr>';}).join('')+'</tbody></table></div>');
+  /* ร้อยละตอบถูกรายหมวด */
+  var cg={};(repData||[]).forEach(function(x){var c=x.cat||'dice',o=cg[c]||(cg[c]={n:0,ok:0});o.n++;if(x.okS)o.ok++;if(x.rText){o.n++;if(x.okR)o.ok++;}});
+  var crow=Object.keys(cg).sort(function(a,b){return cg[a].ok/cg[a].n-cg[b].ok/cg[b].n;}).map(function(c){return [AKP.CAT_NAME[c]||c,cg[c].n,cg[c].ok,pct(cg[c].ok,cg[c].n)];}),chead=['หมวดโจทย์','จำนวนคำตอบ','ตอบถูก','ร้อยละถูก'];
+  h+='<div style="height:12px"></div>'+card('<div class="row" style="justify-content:space-between"><h2>ผลรายหมวด (เรียงจากหมวดที่ยังอ่อนที่สุด)</h2><button class="small" id="csv3" type="button">ดาวน์โหลดไฟล์ CSV</button></div>'+(crow.length?'<div class="tablebox"><table><thead><tr>'+chead.map(function(x,i){return '<th'+(i?' class="n"':'')+'>'+x+'</th>';}).join('')+'</tr></thead><tbody>'+
+    crow.map(function(rw){return '<tr>'+rw.map(function(x,i){return '<td'+(i?' class="n"':'')+'>'+E(x)+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>':'<p class="muted">ยังไม่มีข้อมูลการตอบ</p>'));
+  /* แบบสอบถามและข้อมูลผิดปกติ */
+  var svs=AKP.list(r.survey),SVQ=['เกมนี้สนุก','เข้าใจเรื่องความน่าจะเป็นมากขึ้น','โจทย์ยากง่ายพอดี','อยากเล่นเกมนี้อีก'];
+  if(svs.length){h+='<div style="height:12px"></div>'+card('<h2>แบบสอบถามความพึงพอใจ (ตอบ '+svs.length+' คน คะแนนเต็ม 5)</h2><div class="stat">'+SVQ.map(function(t,i){var sm=0;svs.forEach(function(v){sm+=+AKP.arr(v.a)[i]||0;});return '<div><span class="muted">'+E(t)+'</span><b>'+(sm/svs.length).toFixed(2)+'</b></div>';}).join('')+'</div>'+
+    (svs.filter(function(v){return v.c;}).length?'<p style="font-weight:600;margin:8px 0 4px">ความคิดเห็นของนักเรียน</p>'+svs.filter(function(v){return v.c;}).map(function(v){return '<div class="msg">'+E(v.c)+' <span class="muted">('+E(v.name||'')+')</span></div>';}).join(''):''));}
+  var fls=AKP.list(r.flags).sort(function(a,b){return a.ts-b.ts;});
+  if(fls.length)h+='<div style="height:12px"></div>'+card('<h2>ข้อมูลผิดปกติ ('+fls.length+' รายการ)</h2><p class="muted">ค่าที่เปลี่ยนมากเกินกว่าที่เกมทำได้ในครั้งเดียว อาจเกิดจากนักเรียนแก้ข้อมูลเอง หรือครูแก้ข้อมูลในระบบ ควรตรวจสอบกับนักเรียนก่อนใช้คะแนน</p><div class="tablebox"><table><thead><tr><th>เวลา</th><th>ผู้เล่น</th><th>ข้อมูล</th><th class="n">จาก</th><th class="n">เป็น</th></tr></thead><tbody>'+
+    fls.map(function(f){return '<tr><td>'+new Date(f.ts).toLocaleTimeString('th-TH')+'</td><td>'+E(f.who)+'</td><td>'+E(f.label)+'</td><td class="n">'+f.from+'</td><td class="n">'+f.to+'</td></tr>';}).join('')+'</tbody></table></div>');
+  /* จุดที่พลาดและผลการทดลอง */
+  var sn=0,sk=0,sf=0;(repData||[]).forEach(function(x){if(x.steps&&!x.okS){if(!x.stepN)sn++;else if(!x.stepK)sk++;else sf++;}});
+  var ex=r.exp||{},exr=[];[['coin','โยนเหรียญ',[['h','ออกหัว',1/2],['t','ออกก้อย',1/2]]],['die','ทอยลูกเต๋า',[1,2,3,4,5,6].map(function(n){return [String(n),'แต้ม '+n,1/6];})],['ball','หยิบลูกบอล',[['r','สีแดง',1/4],['b','สีฟ้า',3/4]]],['chest','หีบสมบัติ',[['s','รางวัลเล็ก',1/2],['m','รางวัลกลาง',1/3],['l','รางวัลใหญ่',1/6]]]].forEach(function(st){
+    var o=ex[st[0]]||{},t=0;st[2].forEach(function(z){t+=o[z[0]]||0;});if(!t)return;st[2].forEach(function(z){exr.push([st[1],z[1],o[z[0]]||0,pct(o[z[0]]||0,t),Math.round(z[2]*100)+'%']);});});
+  if(sn+sk+sf||exr.length)h+='<div style="height:12px"></div>'+card((sn+sk+sf?'<h2>จุดที่พลาด (ตอบเป็นขั้น)</h2><div class="stat"><div><span class="muted">นับผลลัพธ์ทั้งหมดไม่ครบ</span><b>'+sn+' ครั้ง</b></div><div><span class="muted">นับผลลัพธ์ของเหตุการณ์ผิด</span><b>'+sk+' ครั้ง</b></div><div><span class="muted">นับถูกแต่เขียนเศษส่วนผิด</span><b>'+sf+' ครั้ง</b></div></div>':'')+
+    (exr.length?'<h2>ผลการทดลองจริงเทียบกับทฤษฎี</h2><div class="tablebox"><table><thead><tr><th>การทดลอง</th><th>ผลลัพธ์</th><th class="n">ครั้ง</th><th class="n">ออกจริง</th><th class="n">ทฤษฎี</th></tr></thead><tbody>'+exr.map(function(z){return '<tr><td>'+E(z[0])+'</td><td>'+E(z[1])+'</td><td class="n">'+z[2]+'</td><td class="n">'+z[3]+'</td><td class="n">'+z[4]+'</td></tr>';}).join('')+'</tbody></table></div>':''));
+  /* ข้อที่ผิดบ่อย */
+  var g={};(repData||[]).forEach(function(x){var key=x.title+'|'+x.sText+'|'+x.rText,o=g[key]||(g[key]={zone:x.zone||'',cat:AKP.CAT_NAME[x.cat||'dice']||'',title:x.title,sText:x.sText,rText:x.rText,sKey:x.sKey,rKey:x.rKey,n:0,wS:0,wR:0,ws:{},wr:{}});
+    o.n++;if(!x.okS){o.wS++;o.ws[x.aS]=(o.ws[x.aS]||0)+1;}if(x.rText&&!x.okR){o.wR++;o.wr[x.aR]=(o.wr[x.aR]||0)+1;}});
+  var qs=Object.keys(g).map(function(k){var o=g[k];o.w=Math.max(o.wS,o.wR);return o;}).sort(function(a,b){return (b.w/b.n)-(a.w/a.n)||b.n-a.n;});
+  function top(m){var ks=Object.keys(m).sort(function(a,b){return m[b]-m[a];}).slice(0,2);return ks.length?ks.map(function(k){return k+' ('+m[k]+')';}).join(', '):'-';}
+  var qrows,qhead;
+  {qhead=['หมวด','การทดลองสุ่ม','เหตุการณ์','คำตอบ','ตอบผิด','คำตอบผิดที่พบบ่อย','จำนวนครั้งที่ตอบ'];
+    qrows=qs.map(function(o){return [o.cat,o.title,o.sText,o.sKey,o.n?pct(o.wS,o.n):'-',top(o.ws),o.n];});}
+  h+='<div style="height:12px"></div>'+card('<div class="row" style="justify-content:space-between"><h2>ข้อที่ผิดบ่อย (เรียงจากผิดมากไปน้อย)</h2><button class="small" id="csv2" type="button">ดาวน์โหลดไฟล์ CSV</button></div>'+(qrows.length?'<div class="tablebox"><table><thead><tr>'+qhead.map(function(x){return '<th>'+x+'</th>';}).join('')+'</tr></thead><tbody>'+
+    qrows.map(function(rw){return '<tr>'+rw.map(function(x){return '<td>'+E(x)+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>':'<p class="muted">ยังไม่มีข้อมูลการตอบ</p>'));
+  el.innerHTML=h;
+  $('csv1').onclick=function(){csv('ผลรายคน_'+repCode+'.csv',[head].concat(rows));};$('csv2').onclick=function(){csv('ข้อที่ผิดบ่อย_'+repCode+'.csv',[qhead].concat(qrows));};$('csv3').onclick=function(){csv('ผลรายหมวด_'+repCode+'.csv',[chead].concat(crow));};
+}
+function csv(name,rows){
+  var t='﻿'+rows.map(function(r){return r.map(function(x){x=String(x==null?'':x);if(/^\d+\/\d+$/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"';}).join(',');}).join('\r\n');
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);
+}
+
+DB.ready().then(function(){if(DB.isTeacher())enter();else showLogin();}).catch(function(e){view.innerHTML=card('<h2>เชื่อมต่อระบบไม่สำเร็จ</h2><p class="muted">ตรวจค่าเชื่อมต่อใน firebase-config.js และเปิดใช้ Anonymous ในเมนู Authentication ตามคู่มือ</p><p class="muted">'+E(e&&e.message?e.message:'')+'</p>');});
+})();
+</script>
+</body>
+</html>

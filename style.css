@@ -1,0 +1,52 @@
+/* เกาะเสี่ยงโชค: รูปแบบที่หน้านักเรียน หลังบ้าน และคู่มือใช้ร่วมกัน */
+@import url('https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600;700&display=swap');
+:root{
+  --sea:#0B5FA8; --sea-deep:#083E73; --panel:#FFFFFF; --ink:#12284A; --muted:#4A6285; --line:#C9D8EE; --soft:#EEF4FC;
+  --sun:#FFD23F; --go:#18B56B; --go-deep:#0E8A4F; --risk:#D9541E; --bad:#C62828;
+  --display:'Mitr','Leelawadee UI','Tahoma',sans-serif; --body:'Mitr','Leelawadee UI','Tahoma',sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+body{background:var(--sea-deep);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.45}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance}
+p{margin:0}
+.wrap{max-width:520px;margin:0 auto;padding:14px 14px 28px;display:flex;flex-direction:column;gap:12px}
+.wide{max-width:1100px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;color:#fff}
+.top h1{font-size:24px;font-weight:700;text-shadow:0 3px 0 rgba(0,0,0,.25)}
+.card{background:var(--panel);border:3px solid var(--ink);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.card h2{font-size:20px;font-weight:600}
+.muted{color:var(--muted);font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--panel);border-radius:999px;padding:4px 12px;font-weight:500;font-size:15px;border:2px solid var(--ink);color:var(--ink);white-space:nowrap}
+.chip b{font-weight:700;font-variant-numeric:tabular-nums}
+.chip.dark{background:var(--ink);color:#fff}
+.chip.go{background:var(--go);color:#fff}
+.chip.warn{background:var(--sun)}
+button,.btn{font-family:var(--display);font-size:17px;font-weight:600;color:var(--ink);min-height:48px;border-radius:14px;border:3px solid var(--ink);background:#fff;box-shadow:0 4px 0 var(--ink);cursor:pointer;padding:6px 14px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+button:active,.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+button.main,.btn.main{background:var(--sun);font-size:20px;min-height:56px}
+button.go{background:var(--go);color:#fff}
+button.risk{background:#fff;border-color:var(--risk)}
+button.small,.btn.small{min-height:38px;font-size:15px;padding:2px 10px;border-width:2px;box-shadow:0 3px 0 var(--ink);border-radius:10px}
+button.danger{border-color:var(--bad);color:var(--bad);box-shadow:0 3px 0 var(--bad)}
+button[aria-pressed="true"]{background:var(--go);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+input,select,textarea{font-family:var(--body);font-size:17px;color:var(--ink);border:2px solid var(--ink);border-radius:12px;padding:10px 12px;background:#fff;width:100%}
+label{font-weight:600;font-size:16px;display:block;margin-bottom:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.msg{border-radius:12px;padding:10px 12px;background:var(--soft);font-size:16px}
+.msg.good{background:#DDF6E8}
+.msg.bad{background:#FDE7E7}
+.msg.sun{background:#FFF3C4}
+.err{color:var(--bad);font-weight:600}
+.tablebox{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--muted);font-weight:600;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.badge{position:fixed;left:8px;bottom:8px;background:var(--sun);border:2px solid var(--ink);border-radius:10px;padding:3px 10px;font-size:13px;z-index:9}

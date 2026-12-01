@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>เกาะเสี่ยงโชค จอฉาย</title>
+<link rel="stylesheet" href="style.css">
+<style>
+html,body{height:100%}
+body{overflow:hidden}
+#app{height:100%;display:grid;grid-template-columns:1fr 340px;grid-template-rows:auto 1fr;gap:10px;padding:10px}
+#top{grid-column:1 / -1}
+#stage{border-radius:18px;border:3px solid var(--ink);min-height:0}
+#lobby{position:absolute;left:14px;top:14px;max-width:min(460px,calc(100% - 28px));max-height:calc(100% - 80px);overflow:auto;z-index:2}
+#lobby .code{font-family:var(--display);font-weight:700;font-size:64px;letter-spacing:8px;line-height:1}
+#qr{background:#fff;padding:6px;border-radius:8px;align-self:flex-start}
+#qpanel{position:absolute;left:14px;top:14px;max-width:min(470px,calc(100% - 28px));max-height:calc(100% - 70px);overflow:auto;z-index:2}
+#pausePanel,#tourPanel{position:absolute;inset:0;background:rgba(255,255,255,.97);padding:18px 22px;overflow:auto;z-index:6;display:flex;flex-direction:column;gap:10px}
+#tourPanel{background:linear-gradient(180deg,#FFF8E1,#FFFFFF);gap:12px}
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:14px}
+.podium div{width:min(30%,220px);border:3px solid var(--ink);border-radius:16px 16px 0 0;text-align:center;padding:10px 6px;font-weight:600}
+.podium b{display:block;font-family:var(--display);font-size:clamp(18px,2.4vw,30px)}
+.podium .p1{background:#FFD23F;height:200px}.podium .p2{background:#E0E7EF;height:160px}.podium .p3{background:#F4B67C;height:130px}
+.ttab{width:100%;border-collapse:collapse;font-size:17px}.ttab td,.ttab th{border-bottom:1px solid var(--line);padding:5px 8px;text-align:right}.ttab td:nth-child(2),.ttab th:nth-child(2){text-align:left}
+.ocs{display:flex;flex-wrap:wrap;gap:5px}
+.ocs span{border:2px solid var(--line);border-radius:9px;padding:3px 9px;font-size:17px;background:#fff}
+.ocs span.f{background:#C8F7DC;border-color:var(--go-deep);font-weight:700}
+.extab{width:100%;border-collapse:collapse;font-size:15px}.extab td,.extab th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:right}.extab td:first-child,.extab th:first-child{text-align:left}
+#side{display:flex;flex-direction:column;gap:10px;min-height:0}
+#rankCard{flex:1;min-height:0;overflow:auto}
+#rankCard .rk{font-size:16px}
+.overlay{position:fixed;inset:0;background:rgba(8,62,115,.86);display:flex;align-items:center;justify-content:center;padding:16px;z-index:7}
+.sheet{max-width:520px;width:100%;box-shadow:0 8px 0 var(--ink);max-height:100%;overflow:auto}
+.award{display:flex;justify-content:space-between;gap:10px;border:2px solid var(--line);border-radius:12px;padding:8px 12px}
+#flagBtn{background:var(--bad);color:#fff;border-color:var(--bad)}
+body.remote{overflow:auto}
+body.remote #app{grid-template-columns:1fr;grid-template-rows:auto auto auto;height:auto;min-height:100%}
+body.remote #stage{background:transparent;border:0;min-height:0;display:flex;flex-direction:column;gap:10px;overflow:visible;position:static}
+body.remote #stage>div{position:static;max-width:none;max-height:none}
+body.remote #lobby .code{font-size:40px}
+body.remote #qr,body.remote #btnLite,body.remote #btnMusic{display:none}
+@media (max-width:820px){
+  body{overflow:auto}
+  #app{grid-template-columns:1fr;grid-template-rows:auto 60vh auto;height:auto;min-height:100%}
+  #lobby .code{font-size:44px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="top" class="top"><h1 id="title">เกาะเสี่ยงโชค</h1><div class="chips" id="chips"></div></header>
+  <main id="stage">
+    <div id="lobby" class="card" hidden></div>
+    <div id="qpanel" class="card" hidden></div>
+    <div id="pausePanel" hidden></div>
+    <div id="tourPanel" hidden></div>
+  </main>
+  <aside id="side">
+    <div class="card" id="rankCard"><h2>อันดับคะแนนรวม</h2><div id="rank"></div><p class="muted" style="font-size:13px" id="scoreNote"></p><p class="muted" style="font-size:12px">โมเดล 3 มิติ: Kenney (kenney.nl) สัญญาอนุญาต CC0</p></div>
+    <div class="card"><div class="grid2" id="ctl"></div>
+      <div class="grid2">
+        <button class="small" id="btnSfx" type="button" aria-pressed="true">เสียงเอฟเฟกต์</button>
+        <button class="small" id="btnMusic" type="button" aria-pressed="false">ดนตรี</button>
+        <button class="small" id="btnLite" type="button" aria-pressed="false" style="grid-column:1 / -1">กราฟิกเบา (เครื่องช้า)</button>
+      </div>
+    </div>
+  </aside>
+</div>
+<div class="overlay" id="end" hidden>
+  <div class="card sheet"><h2 id="endTitle" style="font-size:28px">จบเกมแล้ว</h2><div id="awards" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="grid2"><button id="btnCloseEnd" type="button">ปิดหน้าต่างนี้</button><a class="btn main" href="admin.html" style="font-size:17px;min-height:48px">ไปหลังบ้าน</a></div></div>
+</div>
+<div class="badge" id="badge" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="core.js"></script>
+<script src="gen.js"></script>
+<script src="scene3d.js"></script>
+<script src="engine.js"></script>
+<script src="stage.js"></script>
+<script>
+(function(){
+'use strict';
+var DB=AKP.DB,sfx=AKP.sfx,E=AKP.esc,$=function(id){return document.getElementById(id);};
+var CODE=AKP.param('room'),REMOTE=AKP.param('m')==='remote',TOUR=AKP.param('tour'),room=null,bank=null,teacher=false,ST=null,eng=null,lastStatus='',lastEvAt=0,prevSnap=null,snapKey='';
+if(REMOTE){document.body.classList.add('remote');document.title='รีโมตครู · '+document.title;}
+if(AKP.local){$('badge').hidden=false;$('badge').textContent=AKP.configProblem||AKP.modeBadge();}
+document.addEventListener('click',function(){sfx.unlock();},true);
+function path(p){return 'rooms/'+CODE+(p?'/'+p:'');}
+function say(t){if(ST)ST.say(t);}
+
+/* =================== ตารางคะแนนทัวร์นาเมนต์บนจอฉาย =================== */
+function tourHtml(tr,T,limit){
+  var top=T.rows.slice(0,3),h='';
+  if(!limit){h+='<div class="row" style="justify-content:space-between"><h2 style="font-size:28px">'+E(tr.name)+'</h2><span class="chip">'+E(tr.className||'')+' · แข่งไปแล้ว '+T.rounds.filter(function(r){return r.status==='ended';}).length+' รอบ'+(tr.status==='ended'?' · จบทัวร์นาเมนต์แล้ว':'')+'</span></div>';
+    if(top.length&&top[0].total>0)h+='<div class="podium">'+[1,0,2].map(function(i){var x=top[i];if(!x)return '<div style="visibility:hidden"></div>';return '<div class="p'+(i+1)+'">อันดับ '+x.rank+'<b>'+E(x.name)+'</b>'+x.total+' แต้ม</div>';}).join('')+'</div>';}
+  var rows=T.rows.slice(0,limit||T.rows.length);
+  h+='<table class="ttab"><thead><tr><th>อันดับ</th><th>ชื่อ</th>'+(limit?'':T.rounds.map(function(r){return '<th>รอบ '+r.n+'</th>';}).join(''))+'<th>รวม</th></tr></thead><tbody>'+
+    rows.map(function(x){return '<tr><td>'+x.rank+'</td><td>'+E(x.name)+'</td>'+(limit?'':x.pts.map(function(v){return '<td>'+(v==null?'-':v)+'</td>';}).join(''))+'<td><b>'+x.total+'</b></td></tr>';}).join('')+'</tbody></table>';
+  return h;
+}
+function tourCalc(tid){return Promise.all([DB.get('tours/'+tid),DB.get('rooms')]).then(function(v){var tr=v[0];if(!tr)return null;tr.id=tid;return DB.get('classes/'+tr.classId+'/students').then(function(st){return {tr:tr,T:AKP.tourTable(tr,v[1]||{},st||{})};});});}
+if(TOUR){
+  $('side').hidden=true;$('app').style.gridTemplateColumns='1fr';$('title').textContent='ทัวร์นาเมนต์';
+  var tp=$('tourPanel');tp.hidden=false;tp.innerHTML='<p class="muted">กำลังโหลดตารางคะแนน</p>';
+  var drawTour=function(){tourCalc(TOUR).then(function(d){if(!d){tp.innerHTML='<h2>ไม่พบทัวร์นาเมนต์นี้</h2>';return;}tp.innerHTML=tourHtml(d.tr,d.T,0);});};
+  DB.ready().then(function(){DB.on('tours/'+TOUR,drawTour);DB.on('rooms',function(){drawTour();});});
+  return;
+}
+if(!CODE){$('stage').innerHTML='<div class="card" style="margin:14px">ไม่พบรหัสห้อง เปิดจอฉายจากหน้าหลังบ้าน</div>';return;}
+
+/* =================== แผงข้อมูล =================== */
+function renderChips(){
+  var h='<span class="chip go">'+E(AKP.THEME_NAMES[room.theme||'island']||'')+' · '+(AKP.isTeamRoom(room)?'ทีม':'เดี่ยว')+'</span><span class="chip">รหัสห้อง <b>'+E(CODE)+'</b></span>';
+  if(room.className)h+='<span class="chip">'+E(room.className)+'</span>';
+  if(room.owner)h+='<span class="chip warn">ห้องที่นักเรียนสร้าง</span>';
+  h+=AKP.UI.chips(room);
+  var fl=AKP.list(room.flags);if(fl.length&&teacher)h+='<button id="flagBtn" class="small" type="button">ข้อมูลผิดปกติ '+fl.length+' รายการ</button>';
+  $('chips').innerHTML=h;if($('flagBtn'))$('flagBtn').onclick=showFlags;
+}
+function renderRank(){$('rank').innerHTML=AKP.UI.rank(room,{detail:room.status!=='lobby'});$('scoreNote').textContent='คะแนนรวม: '+AKP.scoreTextFor(room);}
+function studentUrl(){return location.href.replace(/host\.html.*$/,'index.html')+'?room='+encodeURIComponent(CODE);}
+var lobbyKey='';
+function renderLobby(){
+  var el=$('lobby');if(room.status!=='lobby'){el.hidden=true;lobbyKey='';return;}
+  var ps=AKP.list(room.players).sort(function(a,b){return (a.no||0)-(b.no||0)||(a.joinedAt||0)-(b.joinedAt||0);}),key=ps.map(function(p){return p.id+(p.team||0);}).join(',');
+  if(el.hidden||!el.firstChild){el.hidden=false;el.innerHTML=(room.tourId?'<span class="chip warn" style="align-self:flex-start">ทัวร์นาเมนต์ '+E(room.tourName||'')+' · รอบที่ '+E(room.tourRound||'')+'</span>':'')+'<h2>ให้นักเรียนเข้าห้อง</h2><p class="muted">เปิดหน้านักเรียนแล้วกรอกรหัสห้อง หรือสแกนคิวอาร์โค้ด</p><div class="code">'+E(CODE)+'</div><div id="qr"></div><p class="muted" style="word-break:break-all">'+E(studentUrl())+'</p><div class="msg"><b>กติกาห้องนี้</b><br>'+AKP.rulesList(room).map(E).join('<br>')+'</div><div id="names" class="chips"></div>';
+    if(location.protocol==='file:'&&!REMOTE){$('qr').className='msg';$('qr').style.background='';$('qr').textContent='คิวอาร์โค้ดจะขึ้นเมื่อนำเกมขึ้นเว็บแล้ว ตอนนี้เปิดจากไฟล์ในเครื่อง มือถือเครื่องอื่นเปิดลิงก์นี้ไม่ได้';}else try{if(window.QRCode&&!REMOTE)new QRCode($('qr'),{text:studentUrl(),width:150,height:150,correctLevel:QRCode.CorrectLevel.M});else $('qr').hidden=true;}catch(e){$('qr').hidden=true;}lobbyKey='';}
+  if(key!==lobbyKey){lobbyKey=key;var tm=AKP.isTeamRoom(room);$('names').innerHTML='<span class="chip dark">เข้าแล้ว <b>'+ps.length+'</b> คน</span>'+ps.map(function(p){var c=tm&&p.team>=0?AKP.TEAMS[p.team].color:'';return '<span class="chip"'+(c?' style="border-color:'+c+';border-width:3px"':'')+'>'+E(p.name)+'</span>';}).join('');}
+}
+var qKey='';
+function renderQuestion(){
+  var el=$('qpanel'),h=room.status==='playing'&&!AKP.isOver(room)?AKP.UI.turnHtml(room):'';
+  if(!h){el.hidden=true;qKey='';return;}if(h===qKey)return;qKey=h;el.hidden=false;el.innerHTML=h;
+}
+var ctlKey='';
+function renderControls(){
+  var h='',full=' style="grid-column:1 / -1"',st=room.status;
+  if(!teacher)h='<p class="muted"'+full+'>จอนี้ดูได้อย่างเดียว เข้าสู่ระบบครูที่หน้าหลังบ้านเพื่อควบคุมเกม</p><a class="btn small" href="admin.html"'+full+'>ไปหลังบ้าน</a>';
+  else if(st==='lobby')h='<p class="err" id="cErr"'+full+'></p><button id="cStart" class="main" type="button"'+full+'>เริ่มเกม</button>';
+  else if(st==='playing'&&!AKP.isOver(room)){
+    if(room.turn)h='<button id="cSkip" type="button"'+full+'>ข้ามตานี้</button>';
+    h+=(room.pause&&room.pause.at?'<button id="cResume" class="main" type="button"'+full+'>เล่นต่อ</button>':'<button id="cPause" type="button"'+full+'>ทุกคนมองจอ</button>');
+    if(AKP.rule(room,'events'))h+='<button id="cEvent" class="small" type="button"'+full+'>สุ่มเหตุการณ์พิเศษ</button>';
+    h+='<button id="cEnd" class="danger" type="button"'+full+'>จบเกม</button>';
+  }else h='<p'+full+'>จบแล้ว</p><button id="cAwards" type="button"'+full+'>ดูรางวัลท้ายเกม</button><a class="btn main" href="admin.html"'+full+'>ไปหลังบ้าน</a>';
+  if(h===ctlKey)return;ctlKey=h;$('ctl').innerHTML=h;
+  var on=function(id,f){if($(id))$(id).onclick=function(){sfx.click();f();};};
+  on('cStart',startGame);on('cSkip',function(){eng.skipTurn('ครูข้ามตา');});on('cEnd',endGame);on('cAwards',showAwards);on('cPause',pauseAll);on('cResume',resumeAll);on('cEvent',function(){eng.newEvent();});
+}
+
+/* =================== ควบคุมเกม =================== */
+function startGame(){
+  var c=AKP.cfg(room);
+  if(c.src==='bank'&&(!bank||!Object.keys(bank).length)){$('cErr').textContent='ห้องนี้ตั้งให้ใช้โจทย์ของครู แต่ยังไม่มีโจทย์ในคลัง';return;}
+  DB.get(path()).then(function(r){var u=r&&AKP.startState(r);if(!u){$('cErr').textContent=AKP.isTeamRoom(r||{})?'ต้องมีนักเรียนอย่างน้อย 2 ทีม':'ต้องมีนักเรียนอย่างน้อย 2 คน';return;}
+    return DB.update(path(),u).then(function(){if(ST)ST.banner('เริ่มเกม','เกาะเสี่ยงโชค');});});
+}
+function endGame(){DB.update(path(),{status:'ended',over:true,turn:null,endedAt:DB.now()});}
+function showAwards(){
+  var el=$('awards');el.innerHTML='';
+  function add(r){var d=document.createElement('div');d.className='award';var a=document.createElement('span');a.textContent=r[0];var b=document.createElement('b');b.textContent=r[1];d.appendChild(a);d.appendChild(b);el.appendChild(d);}
+  var st=AKP.standing(room);$('endTitle').textContent=st.length?st[0].name+' ชนะ':'จบเกมแล้ว';
+  var p=document.createElement('p');p.className='muted';p.textContent='คะแนนรวม: '+AKP.scoreTextFor(room);el.appendChild(p);
+  st.slice(0,5).forEach(function(x,i){add([(i+1)+'. '+x.name,x.label]);});
+  var h3=document.createElement('h3');h3.textContent='รางวัลท้ายเกม';h3.style.margin='8px 0 0';el.appendChild(h3);AKP.awards(room).forEach(add);
+  if(room.tourId){var tb=document.createElement('div');tb.innerHTML='<p class="muted">กำลังคำนวณแต้มทัวร์นาเมนต์</p>';el.appendChild(tb);tourCalc(room.tourId).then(function(d){if(!d){tb.innerHTML='';return;}tb.innerHTML='<h3 style="margin:8px 0 4px">ทัวร์นาเมนต์ '+E(d.tr.name)+' คะแนนสะสมหลังรอบนี้</h3>'+tourHtml(d.tr,d.T,5);});}
+  var ex=expHtml(room.exp);if(ex){var d=document.createElement('div');d.innerHTML=ex;el.appendChild(d);}
+  $('end').hidden=false;
+}
+$('btnCloseEnd').onclick=function(){$('end').hidden=true;};
+/* ผลการทดลองจริงจากการ์ดเสี่ยงโชคและหีบสมบัติ เทียบกับทฤษฎี */
+function expHtml(x){
+  x=x||{};var rows=[],sets=[['coin','โยนเหรียญ (การ์ด)',[['h','ออกหัว',1/2],['t','ออกก้อย',1/2]]],['die','ทอยลูกเต๋า (การ์ด)',[1,2,3,4,5,6].map(function(n){return [String(n),'แต้ม '+n,1/6];})],
+    ['ball','หยิบลูกบอล (การ์ด)',[['r','ได้สีแดง',1/4],['b','ได้สีฟ้า',3/4]]],['chest','เปิดหีบสมบัติ',[['s','รางวัลเล็ก',1/2],['m','รางวัลกลาง',1/3],['l','รางวัลใหญ่',1/6]]]];
+  sets.forEach(function(st){var o=x[st[0]]||{},tot=0;st[2].forEach(function(r){tot+=o[r[0]]||0;});if(!tot)return;
+    rows.push('<tr><th colspan="4">'+st[1]+' รวม '+tot+' ครั้ง</th></tr>');st[2].forEach(function(r){var c=o[r[0]]||0;rows.push('<tr><td>'+r[1]+'</td><td>'+c+'</td><td>'+Math.round(c/tot*100)+'%</td><td>'+Math.round(r[2]*100)+'%</td></tr>');});});
+  if(!rows.length)return '';
+  return '<h3 style="margin:8px 0 4px">ผลการทดลองจริงเทียบกับทฤษฎี</h3><table class="extab"><thead><tr><th>ผลลัพธ์</th><th>ครั้ง</th><th>ออกจริง</th><th>ทฤษฎี</th></tr></thead><tbody>'+rows.join('')+'</tbody></table><p class="muted" style="font-size:13px">ยิ่งทดลองหลายครั้ง ร้อยละที่ออกจริงจะยิ่งใกล้ค่าตามทฤษฎี</p>';
+}
+/* =================== ทุกคนมองจอ: หยุดเกมแล้ววิเคราะห์ข้อที่ห้องตอบผิดมากที่สุด =================== */
+function pauseAll(){DB.update(path(),{pause:{at:DB.now()}});}
+function resumeAll(){
+  var p=room.pause;if(!p||!p.at){$('pausePanel').hidden=true;return;}var d=DB.now()-p.at,u={pause:null};
+  if(room.endsAt)u.endsAt=room.endsAt+d;if(room.turn&&room.turn.at)u['turn/at']=room.turn.at+d;if(room.event&&room.event.until)u['event/until']=room.event.until+d;if(room.event&&room.event.at)u['event/at']=room.event.at+d;
+  DB.update(path(),u);
+}
+var pauseShown=0;
+function renderPause(){
+  var el=$('pausePanel'),p=room.pause;if(!(p&&p.at)||room.status!=='playing'){el.hidden=true;pauseShown=0;return;}
+  if(pauseShown===p.at)return;pauseShown=p.at;el.hidden=false;el.innerHTML='<h2>ทุกคนมองจอ</h2><p class="muted">กำลังดึงข้อมูลคำตอบของห้อง</p>';
+  DB.get('results/'+CODE).then(function(v){
+    var list=AKP.list(v||{}),g={},stepN=0,stepK=0,stepF=0;
+    list.forEach(function(x){if(x.okS)return;if(x.steps){if(!x.stepN)stepN++;else if(!x.stepK)stepK++;else stepF++;}
+      var k=x.title+'|'+x.sText,o=g[k]||(g[k]={x:x,n:0,w:{}});o.n++;o.w[x.aS]=(o.w[x.aS]||0)+1;if((x.ts||0)>(o.x.ts||0))o.x=x;});
+    var top=Object.keys(g).map(function(k){return g[k];}).sort(function(a,b){return b.n-a.n||(b.x.ts||0)-(a.x.ts||0);})[0];
+    var h='<div class="row" style="justify-content:space-between"><h2>ทุกคนมองจอ</h2>'+(teacher?'<button id="pResume" class="main" type="button">เล่นต่อ</button>':'')+'</div>';
+    if(!top)h+='<div class="msg">ยังไม่มีข้อที่ตอบผิด ใช้ช่วงนี้ทบทวนหรือเฉลยข้อที่ครูต้องการได้</div>';
+    else{var x=top.x,oc=AKP.arr(x.oc),fv=AKP.arr(x.fv),ws=Object.keys(top.w).sort(function(a,b){return top.w[b]-top.w[a];}).slice(0,3);
+      h+='<p class="muted">ข้อที่ห้องตอบผิดมากที่สุด ('+top.n+' ครั้ง) · หมวด'+E(AKP.CAT_NAME[x.cat]||'')+'</p><div style="font-size:22px;font-weight:600">'+E(x.title)+'</div><div class="msg" style="font-size:20px"><b>เหตุการณ์</b> '+E(x.sText)+'</div>'+
+        (oc.length?'<p style="margin:0">ผลลัพธ์ทั้งหมด '+oc.length+' แบบ · สีเขียวคือผลลัพธ์ที่ทำให้เกิดเหตุการณ์ ('+fv.length+' แบบ)</p><div class="ocs">'+oc.map(function(o,i){return '<span class="'+(fv.indexOf(i)>=0?'f':'')+'">'+E(o)+'</span>';}).join('')+'</div>':'')+
+        '<div class="msg good" style="font-size:22px"><b>ความน่าจะเป็น = '+E(x.sKey)+'</b></div><p>คำตอบผิดที่พบบ่อย: '+ws.map(function(w){return '<b>'+E(w)+'</b> ('+top.w[w]+' ครั้ง)';}).join(', ')+'</p>';}
+    if(stepN+stepK+stepF)h+='<div class="msg"><b>จุดที่พลาดของทั้งห้อง</b> นับผลลัพธ์ทั้งหมดไม่ครบ '+stepN+' ครั้ง · นับผลลัพธ์ของเหตุการณ์ผิด '+stepK+' ครั้ง · นับถูกแต่เขียนเศษส่วนผิด '+stepF+' ครั้ง</div>';
+    var ex=expHtml(room.exp);if(ex)h+=ex;
+    el.innerHTML=h;if($('pResume'))$('pResume').onclick=function(){sfx.click();resumeAll();};
+  });
+}
+function watchEvent(){var e=room.event;if(e&&e.at&&e.at!==lastEvAt){var fresh=lastEvAt!==0||DB.now()-e.at<5000;lastEvAt=e.at;if(fresh&&room.status==='playing'&&ST){ST.banner('เหตุการณ์พิเศษ: '+AKP.EVENTS[e.k].name,AKP.EVENTS[e.k].desc+' (90 วินาที)');sfx.compass();}}}
+
+/* =================== ตรวจจับข้อมูลผิดปกติ (ค่าเปลี่ยนมากเกินกว่าที่เกมทำได้ในครั้งเดียว) =================== */
+var LIM={stars:[4,3],money:[2500,2500],prog:[22,22],ok:[2,0],tries:[2,0],bonus:[AKP.SCORE.finish,0]},FNAME={stars:'ดาว',money:'เงิน',prog:'ตำแหน่งหมาก',ok:'จำนวนข้อที่ตอบถูก',tries:'จำนวนข้อที่ตอบ',bonus:'โบนัส'};
+function snapOf(r){var o={};function add(k,d,name){var x={name:name};Object.keys(LIM).forEach(function(f){x[f]=+(d[f]||0);});o[k]=x;}
+  AKP.list(r.players).forEach(function(p){if(!p.bot)add('players/'+p.id,p,p.name);});Object.keys(r.teams||{}).forEach(function(k){if(r.teams[k]&&AKP.TEAMS[k])add('teams/'+k,r.teams[k],AKP.TEAMS[k].name);});return o;}
+function detect(r){
+  if(!teacher)return;var key=r.status+':'+(r.startedAt||0);
+  if(r.status!=='playing'||key!==snapKey){snapKey=key;prevSnap=r.status==='playing'?snapOf(r):null;return;}
+  var cur=snapOf(r);if(!prevSnap){prevSnap=cur;return;}
+  Object.keys(cur).forEach(function(k){var a=prevSnap[k],b=cur[k];if(!a)return;Object.keys(LIM).forEach(function(f){var d=b[f]-a[f];if(d>LIM[f][0]||-d>LIM[f][1]){
+    DB.push(path('flags'),{who:b.name,key:k,field:f,label:FNAME[f],from:a[f],to:b[f],ts:DB.now()});}});});
+  prevSnap=cur;
+}
+function showFlags(){
+  var el=$('awards');$('endTitle').textContent='ข้อมูลผิดปกติ';el.innerHTML='';
+  var fl=AKP.list(room.flags).sort(function(a,b){return b.ts-a.ts;});
+  var p=document.createElement('p');p.className='muted';p.textContent='ค่าที่เปลี่ยนมากเกินกว่าที่เกมทำได้ในครั้งเดียว อาจเกิดจากนักเรียนแก้ข้อมูลเอง หรือครูแก้ข้อมูลในระบบ ควรตรวจสอบกับนักเรียน';el.appendChild(p);
+  fl.slice(0,30).forEach(function(f){var d=document.createElement('div');d.className='award';var a=document.createElement('span');a.textContent=f.who+' · '+f.label;var b=document.createElement('b');b.textContent=f.from+' → '+f.to+' ('+new Date(f.ts).toLocaleTimeString('th-TH')+')';d.appendChild(a);d.appendChild(b);el.appendChild(d);});
+  $('end').hidden=false;
+}
+
+/* =================== รับข้อมูลห้อง =================== */
+var shownEnd=false;
+function onRoom(r){
+  if(!r){room=null;say('ไม่พบห้อง '+CODE+' หรือห้องถูกลบแล้ว');$('ctl').innerHTML='<a class="btn main" href="admin.html" style="grid-column:1 / -1">ไปหลังบ้าน</a>';return;}
+  var first=!room;room=r;
+  if(first&&!REMOTE){ST=AKP.Stage({el:$('stage'),decor:true,auto2d:false,zoom:.62,focus:function(){return room&&room.status==='playing'&&room.turn?room.turn.eid:null;}});ST.build(r);}
+  if(first||lastStatus!==r.status){if(r.status==='lobby')say('รอนักเรียนเข้าห้อง แล้วกด เริ่มเกม');else if(r.status==='playing'&&lastStatus==='lobby')say('เกมเริ่มแล้ว');lastStatus=r.status;}
+  renderChips();renderRank();renderLobby();renderQuestion();renderControls();if(ST)ST.sync(r);renderPause();watchEvent();detect(r);
+  if(AKP.isOver(r)&&r.status!=='lobby'){if(!shownEnd){shownEnd=true;if(ST)ST.celebrate(r);sfx.win();setTimeout(showAwards,ST?4200:600);}}
+  else if(shownEnd){shownEnd=false;$('end').hidden=true;if(ST)ST.uncelebrate();}
+}
+setInterval(function(){if(room)renderChips();},1000);
+/* จอฉายของครูดูแลเกม: แจ้งว่าเปิดอยู่ และข้ามตาเมื่อหมดเวลา สุ่มเหตุการณ์ จบเกม */
+setInterval(function(){if(room&&teacher&&room.status!=='ended')DB.update(path(),{hostSeen:DB.now()});},5000);
+setInterval(function(){if(room&&teacher&&eng&&AKP.leader(room)==='host')eng.duty({host:true});},1000);
+
+/* ดนตรี */
+var musicOn=false,mNext=0,mStep=0,musG=null,MEL=[72,0,76,79,0,76,79,81,79,0,76,72,74,0,0,0,72,0,76,79,0,81,84,81,79,0,76,74,72,0,0,0],BASS=[48,48,45,45,53,53,43,43];
+setInterval(function(){var AC=sfx.ctx();if(!AC||!musicOn)return;if(!musG){musG=AC.createGain();musG.gain.value=.3;musG.connect(AC.destination);}if(mNext<AC.currentTime)mNext=AC.currentTime+.05;var sd=60/112/2;
+  function tn(f,t,d,type,vol){try{var o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(musG);o.start(t);o.stop(t+d+.05);}catch(e){}}
+  while(mNext<AC.currentTime+.25){var m=MEL[mStep];if(m)tn(440*Math.pow(2,(m-69)/12),mNext,.26,'sine',.3);if(mStep%4===0)tn(440*Math.pow(2,(BASS[mStep/4]-69)/12),mNext,.4,'triangle',.3);mNext+=sd;mStep=(mStep+1)%32;}},80);
+function toggle(b,v){b.setAttribute('aria-pressed',v?'true':'false');}
+$('btnSfx').onclick=function(){var v=!sfx.isOn();sfx.setOn(v);toggle(this,v);};
+$('btnMusic').onclick=function(){musicOn=!musicOn;toggle(this,musicOn);if(musG)musG.gain.value=musicOn?.3:0;};
+$('btnLite').onclick=function(){var v=this.getAttribute('aria-pressed')!=='true';toggle(this,v);if(ST)ST.setLite(v);};
+
+/* =================== เริ่ม =================== */
+DB.ready().then(function(){
+  teacher=DB.isTeacher();DB.onAuth(function(v){teacher=v;ctlKey='';if(room)renderControls();});
+  DB.get('questions').then(function(q){bank=q||{};});
+  eng=AKP.engine({DB:DB,code:CODE,room:function(){return room;},bank:function(){return bank;}});
+  DB.on(path(),onRoom);DB.onAdded(path('feed'),function(ev){if(ST&&room)ST.feed(ev,room);});
+}).catch(function(e){$('chips').innerHTML='<span class="chip warn">เชื่อมต่อระบบไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่</span>';if(window.console)console.error(e);});
+})();
+</script>
+</body>
+</html>

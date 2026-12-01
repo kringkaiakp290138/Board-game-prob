@@ -252,6 +252,14 @@ AKP.engine=function(env){
         return DB.set(R+'/props/'+t.tile,{o:t.eid,l:lvl}).then(function(){fx(t.eid,(t.kind==='buy'?'ซื้อที่ดิน ':'สร้าง'+AKP.LEVEL_NAME[lvl]+' ')+'-'+baht(cost),'good');
           return after(c,(t.kind==='buy'?'ซื้อ':'อัปเกรด')+AKP.propName(room(),t.tile)+' เป็น'+AKP.LEVEL_NAME[lvl]+' แล้ว','good');});});});}
   function offerNo(sid){var t=T();if(!canAct(sid)||t.phase!=='offer')return Promise.resolve();return setT(t.n,{phase:'act',msg:'ไม่'+(t.kind==='buy'?'ซื้อ':'อัปเกรด'),tone:'info'});}
+  /* ---------- ยอมแพ้ (ห้องที่นักเรียนสร้าง): ออกจากเกม ที่ดินคืนธนาคาร ถ้าเป็นตาของตัวเองให้ข้ามไปคนถัดไป
+     ถ้าไม่เหลือผู้เล่นที่เป็นคน (เหลือแต่บอท) หรือเหลือผู้เล่นคนเดียว เกมจบทันที ---------- */
+  function surrender(sid){var r=room();if(!r||r.status!=='playing'||AKP.isOver(r)||!r.owner)return Promise.resolve(false);var eid=AKP.moverOf(r,sid);if(!eid||AKP.isTeamId(eid)||ed(eid).out)return Promise.resolve(false);
+    if(!lock('giveup'+eid))return Promise.resolve(false);
+    return eliminate(eid,'ยอมแพ้').then(function(){return DB.get(R);}).then(function(x){if(!x)return;
+      var alive=AKP.entities(x).filter(function(e){return !(e.d&&e.d.out);}),humans=alive.filter(function(e){return !e.bot;});
+      if(alive.length<=1||!humans.length)return DB.update(R,{over:true,turn:null});
+      if(x.turn&&x.turn.eid===eid)return nextTurn(x.turn.n);}).then(function(){return true;},function(){unlock('giveup'+eid);return false;});}
   /* ---------- จบตา ---------- */
   function nextTurn(n){return DB.get(R).then(function(r){if(!r||!r.turn||r.turn.n!==n)return;return DB.update(R,AKP.turnNext(r));});}
   function endTurn(sid){var t=T();if(!canAct(sid)||t.phase!=='act')return Promise.resolve();if(!lock('end'+t.n))return Promise.resolve();var n=t.n;return nextTurn(n).then(function(){unlock('end'+n);},function(){unlock('end'+n);});}
@@ -308,7 +316,7 @@ AKP.engine=function(env){
     else if(t.phase==='draw'||t.phase==='luck')open(sid);
     else if(t.phase==='act')endTurn(sid);
   }
-  return {roll:roll,payBail:payBail,canBail:canBail,bailText:bailText,resume:resume,submit:submit,open:open,offerYes:offerYes,offerNo:offerNo,endTurn:endTurn,sell:sell,borrow:borrow,proposeTrade:proposeTrade,respondTrade:respondTrade,buyItem:buyItem,
+  return {roll:roll,payBail:payBail,canBail:canBail,bailText:bailText,resume:resume,submit:submit,open:open,surrender:surrender,offerYes:offerYes,offerNo:offerNo,endTurn:endTurn,sell:sell,borrow:borrow,proposeTrade:proposeTrade,respondTrade:respondTrade,buyItem:buyItem,
     duty:duty,newEvent:newEvent,skipTurn:skipTurn,costOf:costOf,canAct:canAct};
 };
 })(window);

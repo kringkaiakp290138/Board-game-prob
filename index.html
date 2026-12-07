@@ -85,6 +85,25 @@
 }
 @media (max-width:899px){#side{display:contents}}
 body.inroom #pwaBtn{display:none}
+/* ---------- ผู้พัฒนาเกม ---------- */
+.dev{position:relative;overflow:hidden;border:3px solid var(--ink);border-radius:20px;color:#fff;background:linear-gradient(135deg,#083E73 0%,#0B5FA8 55%,#1E88E5 100%);box-shadow:0 5px 0 var(--ink)}
+.dev::before{content:"";position:absolute;right:-30px;top:-30px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(255,213,79,.55),rgba(255,213,79,0) 70%);pointer-events:none}
+.dev .dv-dots{position:absolute;right:14px;bottom:10px;display:grid;grid-template-columns:repeat(3,7px);gap:5px;opacity:.28;pointer-events:none}
+.dev .dv-dots i{width:7px;height:7px;border-radius:50%;background:#fff}.dev .dv-dots i.o{background:transparent}
+.dev .dv-row{position:relative;display:flex;align-items:center;gap:12px}
+.dev .dv-logo{flex:none;border-radius:16px;border:3px solid #FFD54F;background:#fff;box-shadow:0 3px 0 rgba(0,0,0,.25);display:block}
+.dev .dv-by{font-size:13px;letter-spacing:.5px;color:#FFE082;margin:0}
+.dev .dv-name{font-family:var(--display);font-weight:700;color:#fff;margin:0;line-height:1.2}
+.dev .dv-cp{font-size:12.5px;color:rgba(255,255,255,.82);margin:0}.dev .nw{white-space:nowrap}
+.dev a.dv-fb{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 14px;border-radius:999px;border:3px solid var(--ink);background:#fff;color:#0B5FA8;font-family:var(--display);font-weight:700;font-size:16px;text-decoration:none;box-shadow:0 3px 0 var(--ink);white-space:nowrap}
+.dev a.dv-fb:hover{background:#FFF8E1}.dev a.dv-fb:active{transform:translateY(3px);box-shadow:none}
+.dev a.dv-fb:focus-visible{outline:3px solid #FFD54F;outline-offset:3px}
+.dev .dv-fb b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#1877F2;color:#fff;font-family:Arial,sans-serif;font-size:16px;line-height:1}
+#devFoot{margin:18px 0 8px;padding:16px 18px}
+#devFoot .dv-row{flex-wrap:wrap}#devFoot .dv-logo{width:60px;height:60px}#devFoot .dv-name{font-size:22px}
+#devFoot .dv-txt{flex:1;min-width:170px}
+body.inroom #devFoot{display:none}
+
 #pwaBtn{min-height:36px;font-size:15px;padding:4px 12px}
 /* สมาร์ทโฟนแนวนอน: กระดานเต็มความสูงด้านซ้าย แผงอันดับและปุ่มเล่นด้านขวา */
 @media (orientation:landscape) and (max-height:560px){
@@ -153,6 +172,13 @@ body.inroom .wrap.wide{padding-right:60px}
   </div>
   <section id="mbar" class="card" hidden aria-label="สมาชิก"></section>
   <main id="home"></main>
+  <footer id="devFoot" class="dev" aria-label="ผู้พัฒนาเกม"><span class="dv-dots" aria-hidden="true"><i></i><i class="o"></i><i></i><i class="o"></i><i></i><i class="o"></i><i></i><i class="o"></i><i></i></span>
+    <div class="dv-row">
+      <img class="dv-logo" src="icon-192.png" alt="" width="60" height="60">
+      <div class="dv-txt"><p class="dv-by">พัฒนาโดย</p><p class="dv-name">ครูไกร เกรียงไกร</p><p class="dv-cp"><span class="nw">© 2569 เกาะเสี่ยงโชค</span> · <span class="nw">สงวนลิขสิทธิ์</span></p></div>
+      <a class="dv-fb" href="https://www.facebook.com/profile.php?id=61590181895407" target="_blank" rel="noopener"><b aria-hidden="true">f</b>Facebook Page</a>
+    </div>
+  </footer>
 </div>
 <div class="modal" id="modal" hidden><div class="card" id="modalBody"></div></div>
 <div id="rot"><div class="ph" aria-hidden="true"></div><div class="big">หมุนโทรศัพท์เป็นแนวนอน</div><p>เกมนี้ออกแบบให้เล่นแนวนอน เห็นกระดานใหญ่ขึ้น ถ้าหมุนแล้วจอไม่หมุนตาม ให้ปิดการล็อกการหมุนจอของโทรศัพท์</p><button class="main" id="rotFs" type="button" hidden>เล่นเต็มจอแนวนอน</button></div>

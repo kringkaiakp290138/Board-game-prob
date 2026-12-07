@@ -17,6 +17,25 @@ body{overflow:hidden}
 #qpanel{position:absolute;left:14px;top:14px;max-width:min(470px,calc(100% - 28px));max-height:calc(100% - 70px);overflow:auto;z-index:2}
 #pausePanel,#tourPanel{position:absolute;inset:0;background:rgba(255,255,255,.97);padding:18px 22px;overflow:auto;z-index:6;display:flex;flex-direction:column;gap:10px}
 #tourPanel{background:linear-gradient(180deg,#FFF8E1,#FFFFFF);gap:12px}
+/* ---------- ผู้พัฒนาเกม ---------- */
+.dev{position:relative;overflow:hidden;border:3px solid var(--ink);border-radius:20px;color:#fff;background:linear-gradient(135deg,#083E73 0%,#0B5FA8 55%,#1E88E5 100%);box-shadow:0 5px 0 var(--ink)}
+.dev::before{content:"";position:absolute;right:-30px;top:-30px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(255,213,79,.55),rgba(255,213,79,0) 70%);pointer-events:none}
+.dev .dv-dots{position:absolute;right:14px;bottom:10px;display:grid;grid-template-columns:repeat(3,7px);gap:5px;opacity:.28;pointer-events:none}
+.dev .dv-dots i{width:7px;height:7px;border-radius:50%;background:#fff}.dev .dv-dots i.o{background:transparent}
+.dev .dv-row{position:relative;display:flex;align-items:center;gap:12px}
+.dev .dv-logo{flex:none;border-radius:16px;border:3px solid #FFD54F;background:#fff;box-shadow:0 3px 0 rgba(0,0,0,.25);display:block}
+.dev .dv-by{font-size:13px;letter-spacing:.5px;color:#FFE082;margin:0}
+.dev .dv-name{font-family:var(--display);font-weight:700;color:#fff;margin:0;line-height:1.2}
+.dev .dv-cp{font-size:12.5px;color:rgba(255,255,255,.82);margin:0}.dev .nw{white-space:nowrap}
+.dev a.dv-fb{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 14px;border-radius:999px;border:3px solid var(--ink);background:#fff;color:#0B5FA8;font-family:var(--display);font-weight:700;font-size:16px;text-decoration:none;box-shadow:0 3px 0 var(--ink);white-space:nowrap}
+.dev a.dv-fb:hover{background:#FFF8E1}.dev a.dv-fb:active{transform:translateY(3px);box-shadow:none}
+.dev a.dv-fb:focus-visible{outline:3px solid #FFD54F;outline-offset:3px}
+.dev .dv-fb b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#1877F2;color:#fff;font-family:Arial,sans-serif;font-size:16px;line-height:1}
+#credit{flex:none;padding:10px 14px}#credit .dv-row{flex-wrap:wrap;row-gap:8px}#credit.ov{position:absolute;right:14px;bottom:14px;z-index:7;max-width:calc(100% - 28px)}#credit.ov .dv-row{flex-wrap:nowrap}
+#credit .dv-logo{width:46px;height:46px;border-radius:12px}#credit .dv-name{font-size:19px}#credit .dv-by{font-size:12px}#credit .dv-cp{font-size:11.5px}
+#credit a.dv-fb{min-height:38px;font-size:14px;padding:4px 12px}#credit .dv-fb b{width:20px;height:20px;font-size:14px}
+body.remote #credit{display:none}
+
 #tourPanel .tlg{font-size:22px}#tourPanel .tlg th,#tourPanel .tlg td{padding:8px 8px}#tourPanel .tmt{font-size:19px;min-width:220px}#tourPanel .tko h4{font-size:19px}#tourPanel .tchamp{font-size:28px}
 .podium{display:flex;align-items:flex-end;justify-content:center;gap:14px}
 .podium div{width:min(30%,220px);border:3px solid var(--ink);border-radius:16px 16px 0 0;text-align:center;padding:10px 6px;font-weight:600}
@@ -65,6 +84,7 @@ body.remote #qr,body.remote #btnLite,body.remote #btnMusic{display:none}
         <button class="small" id="btnLite" type="button" aria-pressed="false" style="grid-column:1 / -1">กราฟิกเบา (เครื่องช้า)</button>
       </div>
     </div>
+  <div id="credit" class="dev" hidden aria-label="ผู้พัฒนาเกม"><span class="dv-dots" aria-hidden="true"><i></i><i class="o"></i><i></i><i class="o"></i><i></i><i class="o"></i><i></i><i class="o"></i><i></i></span><div class="dv-row"><img class="dv-logo" src="icon-192.png" alt="" width="46" height="46"><div><p class="dv-by">พัฒนาโดย</p><p class="dv-name">ครูไกร เกรียงไกร</p><p class="dv-cp"><span class="nw">© 2569 เกาะเสี่ยงโชค</span> · <span class="nw">สงวนลิขสิทธิ์</span></p></div><a class="dv-fb" href="https://www.facebook.com/profile.php?id=61590181895407" target="_blank" rel="noopener"><b aria-hidden="true">f</b>Facebook Page</a></div></div>
   </aside>
 </div>
 <div class="overlay" id="end" hidden>
@@ -111,7 +131,7 @@ function tourHtml(tr,T,limit){
 function tourCalc(tid){return Promise.all([DB.get('tours/'+tid),DB.get('rooms')]).then(function(v){var tr=v[0];if(!tr)return null;tr.id=tid;return DB.get('classes/'+tr.classId+'/students').then(function(st){return {tr:tr,T:AKP.tourFormat(tr)!=='points'?{rooms:v[1]||{},st:st||{}}:AKP.tourTable(tr,v[1]||{},st||{})};});});}
 if(TOUR){
   $('side').hidden=true;$('app').style.gridTemplateColumns='1fr';$('title').textContent='ทัวร์นาเมนต์';
-  var tp=$('tourPanel');tp.hidden=false;tp.innerHTML='<p class="muted">กำลังโหลดตารางคะแนน</p>';
+  var tp=$('tourPanel');tp.hidden=false;var cd=$('credit');$('stage').appendChild(cd);cd.className='dev ov';cd.hidden=false;tp.style.paddingBottom='110px';tp.innerHTML='<p class="muted">กำลังโหลดตารางคะแนน</p>';
   var drawTour=function(){tourCalc(TOUR).then(function(d){if(!d){tp.innerHTML='<h2>ไม่พบทัวร์นาเมนต์นี้</h2>';return;}tp.innerHTML=tourHtml(d.tr,d.T,0);});};
   DB.ready().then(function(){DB.on('tours/'+TOUR,drawTour);DB.on('rooms',function(){drawTour();});});
   return;
@@ -131,7 +151,7 @@ function renderRank(){$('rank').innerHTML=AKP.UI.rank(room,{detail:room.status!=
 function studentUrl(){return location.href.replace(/host\.html.*$/,'index.html')+'?room='+encodeURIComponent(CODE);}
 var lobbyKey='';
 function renderLobby(){
-  var el=$('lobby');if(room.status!=='lobby'){el.hidden=true;lobbyKey='';return;}
+  var el=$('lobby');$('credit').hidden=room.status!=='lobby';if(room.status!=='lobby'){el.hidden=true;lobbyKey='';return;}
   var ps=AKP.list(room.players).sort(function(a,b){return (a.no||0)-(b.no||0)||(a.joinedAt||0)-(b.joinedAt||0);}),key=ps.map(function(p){return p.id+(p.team||0);}).join(',');
   if(el.hidden||!el.firstChild){el.hidden=false;el.innerHTML=(room.tourId?'<span class="chip warn" style="align-self:flex-start">ทัวร์นาเมนต์ '+E(room.tourName||'')+' · '+(room.tourLabel?E(room.tourLabel):'รอบที่ '+E(room.tourRound||''))+'</span>':'')+'<h2>ให้นักเรียนเข้าห้อง</h2><p class="muted">เปิดหน้านักเรียนแล้วกรอกรหัสห้อง หรือสแกนคิวอาร์โค้ด</p><div class="code">'+E(CODE)+'</div><div id="qr"></div><p class="muted" style="word-break:break-all">'+E(studentUrl())+'</p><div class="msg"><b>กติกาห้องนี้</b><br>'+AKP.rulesList(room).map(E).join('<br>')+'</div><div id="names" class="chips"></div>';
     if(location.protocol==='file:'&&!REMOTE){$('qr').className='msg';$('qr').style.background='';$('qr').textContent='คิวอาร์โค้ดจะขึ้นเมื่อนำเกมขึ้นเว็บแล้ว ตอนนี้เปิดจากไฟล์ในเครื่อง มือถือเครื่องอื่นเปิดลิงก์นี้ไม่ได้';}else try{if(window.QRCode&&!REMOTE)new QRCode($('qr'),{text:studentUrl(),width:150,height:150,correctLevel:QRCode.CorrectLevel.M});else $('qr').hidden=true;}catch(e){$('qr').hidden=true;}lobbyKey='';}

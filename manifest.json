@@ -1,0 +1,17 @@
+{
+  "id": "./index.html",
+  "name": "เกาะเสี่ยงโชค",
+  "short_name": "เกาะเสี่ยงโชค",
+  "description": "บอร์ดเกมความน่าจะเป็นออนไลน์ สำหรับนักเรียน",
+  "lang": "th",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#81D4FA",
+  "theme_color": "#1E88E5",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

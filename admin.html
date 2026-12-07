@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>เกาะเสี่ยงโชค หลังบ้านครู</title>
+<link rel="manifest" href="manifest-admin.json">
+<meta name="theme-color" content="#E65100">
+<link rel="icon" href="icon-admin-192.png">
+<link rel="apple-touch-icon" href="icon-admin-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="หลังบ้านครู">
 <link rel="stylesheet" href="style.css">
 <style>
 .tabs{display:flex;flex-wrap:wrap;gap:8px}
@@ -18,11 +25,12 @@
 .stat b{display:block;font-family:var(--display);font-size:26px;font-weight:600}
 .pill{display:inline-block;border-radius:999px;padding:1px 10px;font-size:14px;font-weight:600;background:var(--soft)}
 .pill.lobby{background:#FFF3C4}.pill.playing{background:#DDF6E8}.pill.ended{background:var(--soft);color:var(--muted)}
+#pwaBtn{min-height:36px;font-size:15px;padding:4px 12px}
 </style>
 </head>
 <body>
 <div class="wrap wide">
-  <header class="top"><h1>เกาะเสี่ยงโชค · หลังบ้านครู</h1><div class="chips" id="hud"></div></header>
+  <header class="top"><h1>เกาะเสี่ยงโชค · หลังบ้านครู</h1><button id="pwaBtn" class="small" type="button" hidden>📲 ติดตั้งแอป</button><div class="chips" id="hud"></div></header>
   <div class="card" id="login" hidden></div>
   <nav class="tabs" id="tabs" hidden>
     <button type="button" data-tab="rooms">ห้องเกม</button>
@@ -40,6 +48,7 @@
 <script src="firebase-config.js"></script>
 <script src="core.js"></script>
 <script src="gen.js"></script>
+<script src="pwa.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
@@ -139,7 +148,7 @@ function drawRooms(){
     f.rounds=iv('rRounds',8,0,50);f.minutes=iv('rMin',0,0,120);f.laps=iv('rLaps',0,0,5);f.startMoney=iv('rMoney',1500,500,10000);f.elimWrong=iv('rElim',0,0,10);f.turnSec=iv('rTurnSec',90,0,600);f.eventMin=iv('rEvMin',3,1,15);
     Array.prototype.forEach.call($('rOpts').querySelectorAll('input'),function(c){f[c.value]=c.checked;});
     f.level=+$('rLevel').value;f.src=$('rSrc').value;f.cats=Array.prototype.filter.call($('rCats').querySelectorAll('input'),function(c){return c.checked;}).map(function(c){return c.value;});
-    var tl=AKP.list(tours).filter(function(t){return t.status!=='ended'&&t.classId===f.classId;}),ts=$('rTour'),cur=f.tourId||'';
+    var tl=AKP.list(tours).filter(function(t){return t.status!=='ended'&&t.classId===f.classId&&AKP.tourFormat(t)==='points';}),ts=$('rTour'),cur=f.tourId||'';
     ts.innerHTML='<option value="">ไม่อยู่ในทัวร์นาเมนต์</option>'+tl.map(function(t){return '<option value="'+E(t.id)+'">'+E(t.name)+'</option>';}).join('');ts.value=tl.some(function(t){return t.id===cur;})?cur:'';f.tourId=ts.value;
     $('wTour').hidden=!f.classId||!tl.length;
     if(f.tourId&&f.mode==='team'){f.mode='solo';$('rMode').value='solo';}
@@ -183,26 +192,114 @@ function restoreAll(file){
 }
 
 /* ---------- ทัวร์นาเมนต์ ---------- */
+/* ครูเป็นผู้จัด: สะสมแต้มตามอันดับ (แบบเดิม) · แพ้คัดออก 1 ต่อ 1 จนถึงรอบชิง · ลีกพบกันหมด 1 ต่อ 1 สะสมคะแนนแบบฟุตบอล */
+var leagueDay=0;
 function drawTours(){
   var cl=AKP.list(classes),tf=tourForm,list=AKP.list(tours).sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
-  var h='<h2>สร้างทัวร์นาเมนต์</h2><p class="muted">นักเรียนในห้องเรียนเดียวกันแข่งรายคน สะสมแต้มจากหลายรอบ แต่ละรอบครูสร้างห้องเกมตามปกติ แล้วเลือกทัวร์นาเมนต์ในช่อง ทัวร์นาเมนต์ (เล่นแบบเดี่ยว เลือกชุดกติกาของแต่ละรอบได้) อันดับในแต่ละรอบใช้คะแนนรวม แต้มนับเมื่อห้องเกมจบแล้ว</p><div class="form">'+
+  if(!tf.format)tf.format='knockout';if(tf.mRounds==null)tf.mRounds=8;if(!tf.theme)tf.theme='island';
+  var stu=tf.classId&&classes[tf.classId]?AKP.list(classes[tf.classId].students).sort(function(a,b){return (a.no||0)-(b.no||0);}):[];
+  if(!tf.pick||tf.pickCls!==tf.classId){tf.pick={};stu.forEach(function(x){tf.pick[x.id]=true;});tf.pickCls=tf.classId;}
+  var n=stu.filter(function(x){return tf.pick[x.id];}).length,vs=tf.format!=='points';
+  var h='<h2>สร้างทัวร์นาเมนต์</h2><div class="form">'+
     '<div><label for="tName">ชื่อทัวร์นาเมนต์</label><input id="tName" maxlength="60" value="'+E(tf.name)+'" placeholder="เช่น ศึกเกาะเสี่ยงโชค ม.3/1"></div>'+
     '<div><label for="tClass">ห้องเรียน</label><select id="tClass"><option value="">เลือกห้องเรียน</option>'+cl.map(function(c){return '<option value="'+E(c.id)+'">'+E(c.name)+'</option>';}).join('')+'</select></div>'+
-    '<div><label for="tPts">แต้มตามอันดับ 1, 2, 3, ... (คั่นด้วยจุลภาค)</label><input id="tPts" value="'+E(tf.points)+'"></div>'+
-    '<div><label for="tJoin">แต้มเข้าร่วม (อันดับที่เหลือ)</label><input id="tJoin" type="number" min="0" max="50" value="'+E(tf.join)+'"></div>'+
-    '<button class="main" id="tMake" type="button">สร้างทัวร์นาเมนต์</button></div><p class="err" id="tErr"></p>';
-  var t='<h2>ทัวร์นาเมนต์ทั้งหมด</h2>'+(list.length?'<div class="row">'+list.map(function(x){return '<button class="small" type="button" data-tsel="'+E(x.id)+'" aria-pressed="'+(tourSel===x.id)+'">'+E(x.name)+(x.status==='ended'?' (จบแล้ว)':'')+'</button>';}).join('')+'</div>':'<p class="muted">ยังไม่มีทัวร์นาเมนต์</p>');
+    '<div><label for="tFmt">รูปแบบการแข่ง</label><select id="tFmt">'+Object.keys(AKP.TOUR_FORMATS).map(function(k){return '<option value="'+k+'"'+(tf.format===k?' selected':'')+'>'+E(AKP.TOUR_FORMATS[k])+'</option>';}).join('')+'</select></div>';
+  if(!vs)h+='<div><label for="tPts">แต้มตามอันดับ 1, 2, 3, ... (คั่นด้วยจุลภาค)</label><input id="tPts" value="'+E(tf.points)+'"></div>'+
+    '<div><label for="tJoin">แต้มเข้าร่วม (อันดับที่เหลือ)</label><input id="tJoin" type="number" min="0" max="50" value="'+E(tf.join)+'"></div>';
+  else h+='<div><label for="tRounds">จำนวนรอบการเล่นต่อนัด (0 = ไม่จำกัด)</label><input id="tRounds" type="number" min="0" max="50" value="'+E(tf.mRounds)+'"></div>'+
+    '<div><label for="tTheme">หน้าตาเกาะ</label><select id="tTheme">'+Object.keys(AKP.THEME_NAMES).map(function(k){return '<option value="'+k+'"'+(tf.theme===k?' selected':'')+'>'+E(AKP.THEME_NAMES[k])+'</option>';}).join('')+'</select></div>';
+  h+='</div>';
+  if(tf.format==='points')h+='<p class="muted">นักเรียนแข่งรายคนหลายคนต่อห้อง สะสมแต้มจากหลายรอบ แต่ละรอบครูสร้างห้องเกมตามปกติ แล้วเลือกทัวร์นาเมนต์ในช่อง ทัวร์นาเมนต์ อันดับในแต่ละรอบใช้คะแนนรวม แต้มนับเมื่อห้องเกมจบแล้ว</p>';
+  if(tf.format==='knockout')h+='<p class="muted">แข่งตัวต่อตัว ผู้ชนะผ่านเข้ารอบถัดไป แพ้ตกรอบ จนถึงรอบชิงชนะเลิศ ระบบสุ่มจับคู่ให้ จำนวนผู้เล่นเหมาะกับ 4, 8, 16 หรือ 32 คน ถ้าไม่ลงตัว บางคนได้บาย (ผ่านรอบแรกโดยไม่ต้องแข่ง) คะแนนในเกมเท่ากันครูเลือกผู้ชนะหรือให้แข่งใหม่</p>';
+  if(tf.format==='league')h+='<p class="muted">แข่งตัวต่อตัว ทุกคนพบกันหมดคนละ 1 นัด แบบฟุตบอลลีก ชนะได้ '+AKP.LEAGUE_PTS.win+' แต้ม เสมอ '+AKP.LEAGUE_PTS.draw+' แต้ม แพ้ '+AKP.LEAGUE_PTS.loss+' แต้ม แต้มเท่ากันดูผลต่างคะแนนในเกม (ได้-เสีย) ถ้าผู้เล่นเป็นจำนวนคี่ แต่ละนัดจะมี 1 คนได้พัก</p>';
+  if(vs){h+=tf.classId?'<div><label>ผู้เข้าแข่ง ('+n+' คน)'+(tf.format==='knockout'&&n%2?' · จำนวนคี่ จะมีคนได้บาย':'')+'</label><div class="favs" id="tPick">'+stu.map(function(x){return '<label><input type="checkbox" value="'+E(x.id)+'"'+(tf.pick[x.id]?' checked':'')+'>'+E((x.no||'')+' '+x.name)+'</label>';}).join('')+'</div>'+
+      '<div class="row" style="margin-top:6px"><button class="small" id="tPAll" type="button">เลือกทุกคน</button><button class="small" id="tPNone" type="button">ไม่เลือกเลย</button></div></div>':'<p class="muted">เลือกห้องเรียนก่อน แล้วเลือกผู้เข้าแข่ง</p>';
+    if(tf.format==='league'&&n>1)h+='<p class="muted">'+n+' คน แข่งทั้งหมด '+(n*(n-1)/2)+' คู่ แบ่งเป็น '+(n%2?n:n-1)+' นัด</p>';}
+  h+='<button class="main" id="tMake" type="button" style="align-self:flex-start">สร้างทัวร์นาเมนต์</button><p class="err" id="tErr"></p>';
+  var t='<h2>ทัวร์นาเมนต์ทั้งหมด</h2>'+(list.length?'<div class="row">'+list.map(function(x){return '<button class="small" type="button" data-tsel="'+E(x.id)+'" aria-pressed="'+(tourSel===x.id)+'">'+E(x.name)+' · '+({points:'สะสมแต้ม',knockout:'แพ้คัดออก',league:'ลีก'}[AKP.tourFormat(x)])+(x.status==='ended'?' (จบแล้ว)':'')+'</button>';}).join('')+'</div>':'<p class="muted">ยังไม่มีทัวร์นาเมนต์</p>');
   view.innerHTML=card(h)+'<div style="height:12px"></div>'+card(t)+'<div id="tourBox"></div>';$('tClass').value=classes[tf.classId]?tf.classId:'';
-  function rd(){tf.name=val('tName');tf.classId=$('tClass').value;tf.points=val('tPts');tf.join=$('tJoin').value;}
-  ['tName','tClass','tPts','tJoin'].forEach(function(id){$(id).onchange=rd;});
-  $('tMake').onclick=function(){rd();var pts=tf.points.split(/[,\s]+/).filter(function(x){return x!=='';}).map(Number);
+  function rd(){tf.name=val('tName');tf.classId=$('tClass').value;tf.format=$('tFmt').value;if($('tPts'))tf.points=val('tPts');if($('tJoin'))tf.join=$('tJoin').value;
+    if($('tRounds')){var v=parseInt($('tRounds').value,10);tf.mRounds=isNaN(v)?0:Math.max(0,Math.min(50,v));}if($('tTheme'))tf.theme=$('tTheme').value;
+    if($('tPick'))Array.prototype.forEach.call($('tPick').querySelectorAll('input'),function(c){tf.pick[c.value]=c.checked;});}
+  ['tName','tPts','tJoin','tRounds','tTheme'].forEach(function(id){if($(id))$(id).onchange=rd;});
+  $('tClass').onchange=function(){rd();draw();};$('tFmt').onchange=function(){rd();draw();};
+  if($('tPick'))$('tPick').onchange=function(){rd();draw();};
+  if($('tPAll'))$('tPAll').onclick=function(){rd();stu.forEach(function(x){tf.pick[x.id]=true;});draw();};
+  if($('tPNone'))$('tPNone').onclick=function(){rd();stu.forEach(function(x){tf.pick[x.id]=false;});draw();};
+  $('tMake').onclick=function(){rd();
     if(!tf.name){$('tErr').textContent='ตั้งชื่อทัวร์นาเมนต์ก่อน';return;}if(!tf.classId){$('tErr').textContent='เลือกห้องเรียนก่อน';return;}
-    if(!pts.length||pts.some(function(x){return isNaN(x)||x<0;})){$('tErr').textContent='แต้มตามอันดับต้องเป็นตัวเลข คั่นด้วยจุลภาค';return;}
-    var id='t'+Date.now().toString(36);DB.set('tours/'+id,{name:tf.name,classId:tf.classId,className:classes[tf.classId].name,points:pts,join:Math.max(0,+tf.join||0),status:'active',createdAt:DB.now()}).then(function(){tourSel=id;tf.name='';draw();});};
-  view.querySelectorAll('[data-tsel]').forEach(function(b){b.onclick=function(){tourSel=b.getAttribute('data-tsel');draw();};});
+    var id='t'+Date.now().toString(36),base={name:tf.name,classId:tf.classId,className:classes[tf.classId].name,format:tf.format,status:'active',createdAt:DB.now()};
+    if(tf.format==='points'){var pts=tf.points.split(/[,\s]+/).filter(function(x){return x!=='';}).map(Number);
+      if(!pts.length||pts.some(function(x){return isNaN(x)||x<0;})){$('tErr').textContent='แต้มตามอันดับต้องเป็นตัวเลข คั่นด้วยจุลภาค';return;}
+      base.points=pts;base.join=Math.max(0,+tf.join||0);}
+    else{var ps=stu.filter(function(x){return tf.pick[x.id];}).map(function(x){return x.id;});
+      if(ps.length<2){$('tErr').textContent='เลือกผู้เข้าแข่งอย่างน้อย 2 คน';return;}
+      ps=AKP.shuffle(ps);base.players=ps;base.match={rounds:tf.mRounds,theme:tf.theme};
+      if(tf.format==='knockout')base.ko=AKP.koMake(ps);else base.days=AKP.leagueMake(ps);}
+    DB.set('tours/'+id,base).then(function(){tourSel=id;tf.name='';leagueDay=0;draw();});};
+  view.querySelectorAll('[data-tsel]').forEach(function(b){b.onclick=function(){tourSel=b.getAttribute('data-tsel');leagueDay=0;draw();};});
   if(tourSel&&tours[tourSel])showTour();
 }
-function showTour(){
+function showTour(){var tr=tours[tourSel];tr.id=tourSel;if(AKP.tourFormat(tr)==='points')return showPointsTour();showVsTour();}
+/* ห้องเกมของนัดแข่ง 1 ต่อ 1: ใช้กติกาครบเครื่อง เข้าได้เฉพาะ 2 คนของนัดนั้น */
+function matchRoom(tr,m,label){
+  var cfg={};Object.keys(AKP.DEF).forEach(function(k){cfg[k]=AKP.DEF[k];});var pc=AKP.PRESETS.full.c;Object.keys(pc).forEach(function(k){cfg[k]=pc[k];});
+  cfg.preset='full';cfg.cats=ALLCATS.slice();cfg.rounds=tr.match&&tr.match.rounds!=null?+tr.match.rounds:8;cfg.minutes=0;cfg.laps=0;
+  var code=AKP.code(),n=0;while(rooms[code]&&n++<50)code=AKP.code();var allow={};allow[m.a]=true;allow[m.b]=true;
+  return DB.set('rooms/'+code,{theme:(tr.match&&tr.match.theme)||'island',mode:'solo',classId:tr.classId,className:tr.className||null,status:'lobby',createdAt:DB.now(),cfg:cfg,
+    tourId:tr.id,tourName:tr.name,tourMatch:m.mid,tourLabel:label,allow:allow});
+}
+function startMatch(code){return DB.get('rooms/'+code).then(function(r){var u=r&&r.status==='lobby'&&AKP.startState(r);if(u)return DB.update('rooms/'+code,u);});}
+function showVsTour(){
+  var tr=tours[tourSel],st=(classes[tr.classId]&&classes[tr.classId].students)||{},f=AKP.tourFormat(tr),nm=function(s){return s&&st[s]?st[s].name:(s===''?'บาย':'รอผล');};
+  var R=f==='knockout'?AKP.koState(tr,rooms).rounds:AKP.leagueState(tr,rooms,st).days;
+  var h='<div class="row" style="justify-content:space-between"><h2>'+E(tr.name)+' · '+E(tr.className||'')+'</h2><span class="pill '+(tr.status==='ended'?'ended':'playing')+'">'+(tr.status==='ended'?'จบแล้ว':'กำลังแข่ง')+'</span></div>'+
+    '<p class="muted">'+E(AKP.TOUR_FORMATS[f])+' · ผู้เข้าแข่ง '+AKP.arr(tr.players).length+' คน · เล่น '+(tr.match&&+tr.match.rounds?tr.match.rounds+' รอบการเล่นต่อนัด':'ไม่จำกัดรอบต่อนัด')+' · กติกาครบเครื่อง</p>'+
+    '<div class="row"><a class="btn main" href="host.html?tour='+encodeURIComponent(tourSel)+'" target="_blank" rel="noopener">แสดง'+(f==='knockout'?'สายการแข่ง':'ตารางคะแนน')+'บนจอฉาย</a><button id="tCsv" type="button">ดาวน์โหลดไฟล์ CSV</button>'+
+    '<button id="tEnd" type="button">'+(tr.status==='ended'?'เปิดทัวร์นาเมนต์อีกครั้ง':armLabel('tend','จบทัวร์นาเมนต์','กดอีกครั้งเพื่อจบ'))+'</button><button class="danger" id="tDel" type="button">'+armLabel('tdel','ลบทัวร์นาเมนต์','กดอีกครั้ง ห้องเกมยังอยู่แต่จะไม่ถูกนับผล')+'</button></div>';
+  h+='<h2>'+(f==='knockout'?'สายการแข่ง':'ตารางคะแนน')+'</h2><div class="tablebox">'+AKP.tourHtml(tr,rooms,st,{form:true})+'</div>';
+  /* เลือกรอบหรือนัดที่จะจัดการ: แพ้คัดออกเริ่มที่รอบแรกที่ยังแข่งไม่ครบ ลีกเลือกนัดเอง */
+  var cur=0;for(var i=0;i<R.length;i++){if(R[i].matches.some(function(m){return (m.status!=='done'&&m.status!=='bye')||(f==='knockout'&&m.w==='draw');})){cur=i;break;}cur=i;}
+  if(f==='league'&&leagueDay)cur=Math.min(R.length-1,leagueDay-1);
+  var D=R[cur];
+  h+='<h2>จัดการนัดแข่ง</h2>';
+  if(f==='league')h+='<div class="row">'+R.map(function(d,i){var done=d.matches.every(function(m){return m.status==='done';});return '<button class="small" type="button" data-lday="'+(i+1)+'" aria-pressed="'+(i===cur)+'">'+E(d.name)+(done?' ✓':'')+'</button>';}).join('')+'</div>';
+  else h+='<p style="font-weight:600;margin:0">'+E(D.name)+'</p>';
+  var ready=D.matches.filter(function(m){return m.a&&m.b&&m.status==='none';}),canStart=D.matches.filter(function(m){return m.status==='lobby'&&m.inA&&m.inB;});
+  h+='<div class="row"><button class="main" id="mkAll" type="button"'+(ready.length?'':' disabled')+'>สร้างห้องทุกคู่ของ'+E(D.name)+' ('+ready.length+' คู่)</button><button class="go" id="stAll" type="button"'+(canStart.length?'':' disabled')+'>เริ่มทุกคู่ที่ผู้เล่นพร้อม ('+canStart.length+' คู่)</button></div>';
+  h+='<div class="tablebox"><table><thead><tr><th>คู่</th><th>ผู้เล่น</th><th>สถานะ</th><th class="n">คะแนนในเกม</th><th>จัดการ</th></tr></thead><tbody>'+D.matches.map(function(m){
+    var mk=function(s,inr){return E(nm(s))+(m.status==='lobby'?(inr?' ✅':' ⏳'):'');},sc=m.sa==null?'-':Number(m.sa).toLocaleString()+' : '+Number(m.sb).toLocaleString(),btn='';
+    var lab=E(D.name)+' คู่ที่ '+m.n;
+    if(m.a&&m.b){
+      if(m.status==='none')btn+='<button class="small main" type="button" data-mmk="'+E(m.mid)+'">สร้างห้อง</button>';
+      if(m.room)btn+='<span class="pill">ห้อง '+E(m.room)+'</span>';
+      if(m.status==='lobby')btn+='<button class="small go" type="button" data-mst="'+E(m.room)+'"'+(m.inA&&m.inB?'':' disabled')+'>เริ่มแข่ง</button>';
+      if(m.room&&(m.status==='lobby'||m.status==='playing'))btn+='<a class="btn small" style="font-size:15px;min-height:38px" href="host.html?room='+encodeURIComponent(m.room)+'" target="_blank" rel="noopener">เข้าชม</a>';
+      if(m.status==='playing')btn+='<button class="small" type="button" data-mend="'+E(m.room)+'">'+armLabel('mend'+m.room,'จบเกม','กดอีกครั้งเพื่อจบ')+'</button>';
+      if(!m.set&&m.status!=='done'||m.w==='draw'&&!m.set)btn+='<button class="small" type="button" data-mw="'+E(m.mid)+'|'+E(m.a)+'">ให้ '+E(nm(m.a))+' ชนะ</button><button class="small" type="button" data-mw="'+E(m.mid)+'|'+E(m.b)+'">ให้ '+E(nm(m.b))+' ชนะ</button>'+(f==='league'?'<button class="small" type="button" data-mw="'+E(m.mid)+'|draw">ให้เสมอ</button>':'');
+      if(m.set)btn+='<button class="small" type="button" data-mclr="'+E(m.mid)+'">ยกเลิกผลที่ตัดสิน</button>';
+      if(m.status==='done'&&m.w==='draw'&&f==='knockout'&&!m.set)btn+='<button class="small main" type="button" data-mmk="'+E(m.mid)+'">แข่งใหม่</button>';}
+    var res=m.status==='done'?(m.w==='draw'?(f==='knockout'?'เสมอ รอตัดสิน':'เสมอ'):E(nm(m.w))+' ชนะ'):AKP.matchStatusText(m);
+    return '<tr><td>'+m.n+'</td><td>'+mk(m.a,m.inA)+' <span class="muted">พบ</span> '+mk(m.b,m.inB)+'</td><td>'+res+(m.set?' (ครูตัดสิน)':'')+'</td><td class="n">'+sc+'</td><td><div class="row" data-lab="'+lab+'">'+btn+'</div></td></tr>';}).join('')+'</tbody></table></div>'+
+    '<p class="muted">ขั้นตอน: กด สร้างห้อง → นักเรียน 2 คนของคู่นั้นเข้าจากหน้าห้องเรียนของตัวเอง (คนอื่นเข้าไม่ได้) → เมื่อเข้าครบ ✅ กด เริ่มแข่ง → กด เข้าชม เพื่อดูเกมบนจอของครู · เกมจบเมื่อครบรอบ ระบบนับผลให้อัตโนมัติ · ถ้านักเรียนขาด ครูกดเลือกผู้ชนะเองได้</p>';
+  $('tourBox').innerHTML='<div style="height:12px"></div>'+card(h);
+  var all=[];R.forEach(function(d){d.matches.forEach(function(m){all.push([d.name,m.n,nm(m.a),nm(m.b),m.sa==null?'':m.sa,m.sb==null?'':m.sb,m.status==='done'?(m.w==='draw'?'เสมอ':nm(m.w)):AKP.matchStatusText(m)]);});});
+  $('tCsv').onclick=function(){var rows=[['รอบ/นัด','คู่ที่','ผู้เล่น 1','ผู้เล่น 2','คะแนน 1','คะแนน 2','ผล']].concat(all);
+    if(f==='league'){var L=AKP.leagueState(tr,rooms,st);rows=rows.concat([[]],[['อันดับ','ชื่อ','แข่ง','ชนะ','เสมอ','แพ้','ได้','เสีย','ผลต่าง','แต้ม']],L.rows.map(function(x){return [x.rank,x.name,x.P,x.W,x.D,x.L,x.F,x.A,x.diff,x.pts];}));}
+    csv('ทัวร์นาเมนต์_'+tr.name+'.csv',rows);};
+  $('tEnd').onclick=function(){if(tr.status==='ended')DB.update('tours/'+tourSel,{status:'active',endedAt:null});else arm('tend',function(){DB.update('tours/'+tourSel,{status:'ended',endedAt:DB.now()});});};
+  $('tDel').onclick=function(){arm('tdel',function(){DB.remove('tours/'+tourSel);tourSel='';});};
+  var byMid={};D.matches.forEach(function(m){byMid[m.mid]=m;});
+  view.querySelectorAll('[data-lday]').forEach(function(b){b.onclick=function(){leagueDay=+b.getAttribute('data-lday');draw();};});
+  view.querySelectorAll('[data-mmk]').forEach(function(b){b.onclick=function(){var m=byMid[b.getAttribute('data-mmk')];b.disabled=true;matchRoom(tr,m,b.parentNode.getAttribute('data-lab'));};});
+  $('mkAll').onclick=function(){this.disabled=true;Promise.all(ready.map(function(m){return matchRoom(tr,m,D.name+' คู่ที่ '+m.n);}));};
+  $('stAll').onclick=function(){this.disabled=true;Promise.all(canStart.map(function(m){return startMatch(m.room);}));};
+  view.querySelectorAll('[data-mst]').forEach(function(b){b.onclick=function(){b.disabled=true;startMatch(b.getAttribute('data-mst'));};});
+  view.querySelectorAll('[data-mend]').forEach(function(b){b.onclick=function(){var c=b.getAttribute('data-mend');arm('mend'+c,function(){DB.update('rooms/'+c,{status:'ended',over:true,turn:null,endedAt:DB.now()});});};});
+  view.querySelectorAll('[data-mw]').forEach(function(b){b.onclick=function(){var x=b.getAttribute('data-mw').split('|');DB.set('tours/'+tourSel+'/res/'+x[0],{w:x[1],at:DB.now()});};});
+  view.querySelectorAll('[data-mclr]').forEach(function(b){b.onclick=function(){DB.remove('tours/'+tourSel+'/res/'+b.getAttribute('data-mclr'));};});
+}
+function showPointsTour(){
   var tr=tours[tourSel];tr.id=tourSel;var st=(classes[tr.classId]&&classes[tr.classId].students)||{},T=AKP.tourTable(tr,rooms,st),pt=AKP.tourPoints(tr);
   var head=['อันดับ','เลขที่','ชื่อ'].concat(T.rounds.map(function(r){return 'รอบ '+r.n;})).concat(['ที่ 1 (ครั้ง)','รวมแต้ม']);
   var rows=T.rows.map(function(x){return [x.rank,x.no||'',x.name].concat(x.pts.map(function(v){return v==null?'-':v;})).concat([x.firsts,x.total]);});

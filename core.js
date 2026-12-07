@@ -151,7 +151,7 @@ AKP.rulesList=function(r){var a=[],land=AKP.rule(r,'land');
   a.push(land==='money'?'ซื้อที่ดิน สร้างบ้าน เก็บค่าผ่านทาง':(land==='flag'?'ตอบถูกปักธงยึดช่อง แย่งช่องของคนอื่นได้':'ตอบถูกได้ดาว'));
   a.push(AKP.rule(r,'ask')==='choice'?'เลือกคำตอบจาก 4 ตัวเลือก':'พิมพ์คำตอบเป็นเศษส่วน');
   var end=[];if(AKP.rule(r,'rounds'))end.push('ครบ '+AKP.rule(r,'rounds')+' รอบการเล่น');if(AKP.rule(r,'minutes'))end.push('ครบ '+AKP.rule(r,'minutes')+' นาที');if(AKP.rule(r,'laps'))end.push('มีคนเดินครบ '+AKP.rule(r,'laps')+' รอบเกาะ');
-  a.push('จบเกมเมื่อ'+(end.length?end.join(' หรือ '):'ครูกดจบ'));
+  a.push('จบเกมเมื่อ'+(end.length?end.join(' หรือ '):(r&&r.createdBy==='student'?'เหลือผู้เล่นคนเดียว (ไม่จำกัดรอบ)':'ครูกดจบ')));
   if(AKP.rule(r,'back'))a.push('ตอบผิดถอยกลับช่องเดิม');if(AKP.rule(r,'elimWrong'))a.push('ตอบผิดติดกัน '+AKP.rule(r,'elimWrong')+' ครั้งออกจากเกม');
   var ex=[];if(AKP.rule(r,'cards'))ex.push('การ์ดเสี่ยงโชค');if(AKP.rule(r,'items'))ex.push('ไอเทม');if(AKP.rule(r,'events'))ex.push('เหตุการณ์พิเศษ');if(ex.length)a.push('มี'+ex.join(' '));
   return a;};
@@ -372,6 +372,84 @@ AKP.tourTable=function(tour,rooms,students){
   var prev=null,rank=0;list.forEach(function(x,i){var key=x.total+'|'+x.firsts;if(key!==prev){rank=i+1;prev=key;}x.rank=rank;});
   return {rounds:rs.map(function(r,i){return {n:i+1,id:r.id,status:r.status,createdAt:r.createdAt};}),rows:list};
 };
+
+/* ---------- ทัวร์นาเมนต์แข่งตัวต่อตัว (1 ต่อ 1): แพ้คัดออก และลีกพบกันหมด ---------- */
+AKP.TOUR_FORMATS={points:'สะสมแต้มตามอันดับ (หลายคนต่อห้อง)',knockout:'แพ้คัดออก แบ่งสายจนถึงรอบชิงชนะเลิศ',league:'ลีกพบกันหมด สะสมคะแนนแบบฟุตบอล'};
+AKP.LEAGUE_PTS={win:3,draw:1,loss:0};
+AKP.tourFormat=function(t){return (t&&t.format)||'points';};
+AKP.shuffle=function(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t;}return a;};
+/* สายแพ้คัดออก: ขยายเป็น 2, 4, 8, 16 ... คน ช่องที่ขาดเป็นบาย (ผ่านเข้ารอบถัดไปโดยไม่ต้องแข่ง) กระจายบายไม่ให้ชนกัน */
+AKP.koMake=function(sids){var n=sids.length,size=2;while(size<n)size*=2;var m=size/2,by=size-n,order=[],i;
+  for(i=0;i<m;i+=2)order.push(i);for(i=1;i<m;i+=2)order.push(i);
+  var isBye={};order.slice(0,by).forEach(function(k){isBye[k]=true;});
+  var q=sids.slice(),r1=[];for(i=0;i<m;i++){var a=q.shift();r1.push(isBye[i]?{a:a,b:''}:{a:a,b:q.shift()});}
+  return r1;};
+AKP.koRoundName=function(k,total){var left=total-k;if(left===0)return 'รอบชิงชนะเลิศ';if(left===1)return 'รอบรองชนะเลิศ';if(left===2)return 'รอบ 8 คนสุดท้าย';if(left===3)return 'รอบ 16 คนสุดท้าย';return 'รอบที่ '+k;};
+/* ลีกพบกันหมด 1 ครั้ง (วิธีหมุนวงกลม) จำนวนคี่มีคนพักนัดละ 1 คน */
+AKP.leagueMake=function(sids){var a=sids.slice();if(a.length%2)a.push('');var n=a.length,days=[];
+  for(var d=0;d<n-1;d++){var ms=[];for(var i=0;i<n/2;i++){var x=a[i],y=a[n-1-i];if(x&&y)ms.push(d%2&&i===0?{a:y,b:x}:{a:x,b:y});}days.push(ms);
+    a.splice(1,0,a.pop());}
+  return days;};
+/* ผลของนัดแข่ง จากห้องเกมล่าสุดของนัดนั้น หรือผลที่ครูตัดสินเอง */
+AKP.matchResult=function(tour,mid,a,b,rooms){
+  var o={mid:mid,a:a,b:b,room:null,status:'none',sa:null,sb:null,w:null,set:false};
+  if(!a||!b){o.status=a||b?'bye':'wait';o.w=a&&!b?a:(b&&!a?b:null);if(!a&&!b)o.status='wait';return o;}
+  var rs=AKP.list(rooms).filter(function(r){return r.tourId===tour.id&&r.tourMatch===mid;}).sort(function(x,y){return (y.createdAt||0)-(x.createdAt||0);});
+  var r=rs[0];if(r){o.room=r.id;o.status=AKP.isOver(r)&&r.status!=='lobby'?'done':r.status;
+    o.inA=!!(r.players&&r.players[a]);o.inB=!!(r.players&&r.players[b]);
+    if(r.status!=='lobby'){var st=AKP.standing(r),pa=null,pb=null;st.forEach(function(x,i){if(x.id===a)pa={i:i,x:x};if(x.id===b)pb={i:i,x:x};});
+      o.sa=pa?pa.x.score:0;o.sb=pb?pb.x.score:0;
+      if(o.status==='done'){var oa=pa&&pa.x.out,ob=pb&&pb.x.out;
+        if(!pa&&pb)o.w=b;else if(pa&&!pb)o.w=a;else if(oa&&!ob)o.w=b;else if(ob&&!oa)o.w=a;else if(o.sa>o.sb)o.w=a;else if(o.sb>o.sa)o.w=b;else o.w='draw';}}}
+  var ov=tour.res&&tour.res[mid];if(ov&&ov.w){o.w=ov.w;o.set=true;o.status='done';}
+  return o;};
+AKP.koState=function(tour,rooms){
+  var r1=AKP.arr(tour.ko),size=r1.length*2,total=0,x=1;while(x<size){x*=2;total++;}if(!r1.length)return {rounds:[],total:0,champ:null};
+  var rounds=[],prev=null;
+  for(var k=1;k<=total;k++){var ms=[],cnt=size/Math.pow(2,k);
+    for(var i=0;i<cnt;i++){var a,b;if(k===1){a=r1[i].a||'';b=r1[i].b||'';}else{var p1=prev[2*i],p2=prev[2*i+1];a=p1.w&&p1.w!=='draw'?p1.w:null;b=p2.w&&p2.w!=='draw'?p2.w:null;}
+      var mid='k'+k+'_'+i,res;
+      if(k>1&&(a===null||b===null))res={mid:mid,a:a,b:b,status:'wait',w:null};else res=AKP.matchResult(tour,mid,a,b,rooms);
+      res.n=i+1;ms.push(res);}
+    rounds.push({k:k,name:k===1&&total-k>=2&&r1.some(function(m){return !m.b;})?'รอบแรก':AKP.koRoundName(k,total),matches:ms});prev=ms;}
+  var fin=prev&&prev[0],champ=fin&&fin.w&&fin.w!=='draw'?fin.w:null;
+  return {rounds:rounds,total:total,champ:champ};};
+AKP.leagueState=function(tour,rooms,students){
+  var days=AKP.arr(tour.days).map(function(d){return AKP.arr(d);}),P=AKP.LEAGUE_PTS,rows={};
+  AKP.arr(tour.players).forEach(function(sid){var s=students&&students[sid];rows[sid]={sid:sid,name:s?s.name:sid,no:s&&s.no||0,P:0,W:0,D:0,L:0,F:0,A:0,pts:0,form:[]};});
+  var out=days.map(function(ms,di){return {k:di+1,name:'นัดที่ '+(di+1),matches:ms.map(function(m,i){var res=AKP.matchResult(tour,'d'+(di+1)+'_'+i,m.a,m.b,rooms);res.n=i+1;
+    if(res.status==='done'&&rows[m.a]&&rows[m.b]){var A=rows[m.a],B=rows[m.b];A.P++;B.P++;A.F+=res.sa||0;A.A+=res.sb||0;B.F+=res.sb||0;B.A+=res.sa||0;
+      if(res.w===m.a){A.W++;B.L++;A.pts+=P.win;B.pts+=P.loss;A.form.push('W');B.form.push('L');}else if(res.w===m.b){B.W++;A.L++;B.pts+=P.win;A.pts+=P.loss;B.form.push('W');A.form.push('L');}
+      else{A.D++;B.D++;A.pts+=P.draw;B.pts+=P.draw;A.form.push('D');B.form.push('D');}}
+    return res;})};});
+  var list=Object.keys(rows).map(function(k){var x=rows[k];x.diff=x.F-x.A;return x;}).sort(function(a,b){return b.pts-a.pts||b.diff-a.diff||b.F-a.F||b.W-a.W||(a.no-b.no);});
+  var prev=null,rank=0;list.forEach(function(x,i){var key=x.pts+'|'+x.diff+'|'+x.F;if(key!==prev){rank=i+1;prev=key;}x.rank=rank;});
+  var played=0,all=0;out.forEach(function(d){d.matches.forEach(function(m){all++;if(m.status==='done')played++;});});
+  return {days:out,rows:list,played:played,all:all};};
+/* นัดของนักเรียนคนหนึ่งที่ยังไม่จบ (นัดแรกที่ถึงคิว) */
+AKP.myNextMatch=function(tour,rooms,students,sid){
+  var f=AKP.tourFormat(tour),R=f==='knockout'?AKP.koState(tour,rooms).rounds:(f==='league'?AKP.leagueState(tour,rooms,students).days:[]);
+  for(var i=0;i<R.length;i++)for(var j=0;j<R[i].matches.length;j++){var m=R[i].matches[j];if((m.a===sid||m.b===sid)&&m.a&&m.b&&m.status!=='done')return {round:R[i],m:m,opp:m.a===sid?m.b:m.a};}
+  return null;};
+/* หน้าตาสายการแข่งและตารางคะแนน ใช้ร่วมกันทั้งหลังบ้าน จอฉาย และหน้านักเรียน */
+AKP.tourCss='.tko{display:flex;gap:14px;overflow-x:auto;padding-bottom:6px;align-items:stretch}.tko .col{display:flex;flex-direction:column;gap:8px;min-width:190px}.tko .ms{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:10px}.tko h4{margin:0;text-align:center;font-size:15px;color:#6D4C41}'+
+  '.tmt{background:#fff;border:2px solid #E0D6C8;border-radius:12px;padding:6px 8px;display:flex;flex-direction:column;gap:2px;font-size:15px}.tmt .pl{display:flex;justify-content:space-between;gap:6px}.tmt .pl.win{font-weight:700;color:#2E7D32}.tmt .pl.lose{color:#9E9E9E;text-decoration:line-through}.tmt .st{font-size:12px;color:#8D6E63}'+
+  '.tmt.live{border-color:#FB8C00;box-shadow:0 0 0 3px rgba(251,140,0,.2)}.tchamp{font-size:22px;font-weight:700;text-align:center;padding:8px;border-radius:12px;background:#FFF3C4}'+
+  '.tlg{width:100%;border-collapse:collapse;font-size:15px}.tlg th,.tlg td{padding:6px 5px;white-space:nowrap;border-bottom:1px solid #EFE6DA;text-align:center}.tlg td.nm,.tlg th.nm{text-align:left}.tlg tr.me td{background:#FFF8E1;font-weight:700}.tlg .f{display:inline-block;width:18px;height:18px;border-radius:50%;color:#fff;font-size:11px;line-height:18px;margin:0 1px}.tlg .fW{background:#43A047}.tlg .fD{background:#9E9E9E}.tlg .fL{background:#E53935}';
+AKP.tourCssOnce=function(){if(typeof document==='undefined'||document.getElementById('tourCss'))return;var st=document.createElement('style');st.id='tourCss';st.textContent=AKP.tourCss;document.head.appendChild(st);};
+AKP.matchStatusText=function(m){return {none:'ยังไม่สร้างห้อง',lobby:'รอผู้เล่นเข้าห้อง',playing:'กำลังแข่ง',done:m.set?'ครูตัดสินผล':'จบแล้ว',bye:'ผ่านเข้ารอบ (บาย)',wait:'รอผลรอบก่อน'}[m.status]||m.status;};
+AKP.tourHtml=function(tour,rooms,students,o){o=o||{};AKP.tourCssOnce();var E=AKP.esc,f=AKP.tourFormat(tour),nm=function(sid){if(!sid)return sid===''?'บาย':'รอผล';var s=students&&students[sid];return s?s.name:'?';};
+  if(f==='knockout'){var K=AKP.koState(tour,rooms),h='';if(K.champ)h+='<div class="tchamp">🏆 แชมป์: '+E(nm(K.champ))+'</div>';
+    h+='<div class="tko">'+K.rounds.map(function(R){return '<div class="col"><h4>'+E(R.name)+'</h4><div class="ms">'+R.matches.map(function(m){
+      var cls=function(sid){return m.w&&m.w!=='draw'&&sid?(m.w===sid?' win':' lose'):'';},sc=function(v){return v==null||m.status==='bye'?'':Number(v).toLocaleString();};
+      return '<div class="tmt'+(m.status==='playing'?' live':'')+'"><div class="pl'+cls(m.a)+(o.me&&m.a===o.me?' me':'')+'"><span>'+E(nm(m.a))+'</span><span>'+sc(m.sa)+'</span></div><div class="pl'+cls(m.b)+'"><span>'+E(nm(m.b))+'</span><span>'+sc(m.sb)+'</span></div><div class="st">'+E(AKP.matchStatusText(m))+(m.w==='draw'&&!m.set?' · คะแนนเท่ากัน รอครูตัดสิน':'')+'</div></div>';}).join('')+'</div></div>';}).join('')+'</div>';
+    return h;}
+  if(f==='league'){var L=AKP.leagueState(tour,rooms,students),rows=o.limit?L.rows.slice(0,o.limit):L.rows;
+    var h2='<div style="overflow-x:auto"><table class="tlg"><thead><tr><th>อันดับ</th><th class="nm">ชื่อ</th><th title="แข่ง">แข่ง</th><th>ชนะ</th><th>เสมอ</th><th>แพ้</th><th title="คะแนนในเกมได้-เสีย">ได้-เสีย</th><th>แต้ม</th>'+(o.form?'<th>ผล 5 นัดล่าสุด</th>':'')+'</tr></thead><tbody>'+
+      rows.map(function(x){return '<tr'+(o.me&&x.sid===o.me?' class="me"':'')+'><td>'+x.rank+'</td><td class="nm">'+E(x.name)+'</td><td>'+x.P+'</td><td>'+x.W+'</td><td>'+x.D+'</td><td>'+x.L+'</td><td>'+(x.diff>0?'+':'')+x.diff.toLocaleString()+'</td><td><b>'+x.pts+'</b></td>'+
+        (o.form?'<td>'+x.form.slice(-5).map(function(c){return '<span class="f f'+c+'">'+({W:'ช',D:'ส',L:'พ'}[c])+'</span>';}).join('')+'</td>':'')+'</tr>';}).join('')+'</tbody></table></div>';
+    return h2;}
+  return '';};
 
 /* ---------- เสียง ---------- */
 (function(){

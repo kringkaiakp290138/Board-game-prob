@@ -315,7 +315,7 @@ function enter(code,sid,name,no){
 var mk=null;
 function showCreate(o){
   stopHome();hud.innerHTML='';
-  mk={kind:o.kind,cid:o.cid||null,sid:o.sid||null,name:o.name||(MB.profile()&&MB.uid()?MB.profile().name:''),no:o.no||0,preset:'full',theme:'island',bots:o.kind==='bots'?2:0,level:'2',open:o.kind!=='bots',err:'',cats:(AKP.CATS||[]).map(function(c){return c.id;})};
+  mk={kind:o.kind,cid:o.cid||null,sid:o.sid||null,name:o.name||(MB.profile()&&MB.uid()?MB.profile().name:''),no:o.no||0,preset:'full',turnSec:90,theme:'island',bots:o.kind==='bots'?2:0,level:'2',open:o.kind!=='bots',err:'',cats:(AKP.CATS||[]).map(function(c){return c.id;})};
   mkPreset(mk);drawCreate();
 }
 /* ตัวเลือกเพิ่มเติมตอนสร้างห้อง: ค่าเริ่มต้นมาจากชุดกติกาที่เลือก แล้วปรับเองได้ */
@@ -327,6 +327,7 @@ function drawCreate(){
   if(!b.sid)h+='<div><label for="mkName">ชื่อของเรา</label><input id="mkName" maxlength="24" autocomplete="off" value="'+E(b.name)+'"></div>';
   /* กติกาใช้ชุดครบเครื่องเสมอ ไม่ต้องเลือก · จำนวนรอบพิมพ์เอง เว้นว่างหรือ 0 = ไม่จำกัดรอบ */
   h+='<div><label for="mkRounds">จำนวนรอบการเล่น</label><input id="mkRounds" type="number" inputmode="numeric" min="0" max="99" step="1" placeholder="ไม่จำกัดรอบ" value="'+(b.rounds?b.rounds:'')+'"></div><p class="muted">1 รอบคือทุกคนได้ทอยคนละ 1 ครั้ง · เว้นว่างหรือใส่ 0 = เล่นไม่จำกัดรอบ (จบเมื่อเหลือผู้เล่นคนเดียว)</p>';
+  h+='<p style="font-weight:600;margin:4px 0">เวลาต่อตา</p><div class="row">'+[60,90,120,180,0].map(function(n){return '<button class="small" type="button" data-ts="'+n+'" aria-pressed="'+(b.turnSec===n)+'">'+(n?n+' วินาที':'ไม่จำกัด')+'</button>';}).join('')+'</div><p class="muted">เวลาคิดและตอบโจทย์ในแต่ละตา หมดเวลาแล้วข้ามไปตาคนถัดไป</p>';
   h+='<p style="font-weight:600;margin:4px 0">หมวดโจทย์ (เลือกได้หลายหมวด คละกันในเกม)</p><div class="row">'+(AKP.CATS||[]).map(function(c){return '<button class="small" type="button" data-ct="'+c.id+'" aria-pressed="'+(b.cats.indexOf(c.id)>=0)+'">'+E(c.name)+'</button>';}).join('')+
     '<button class="small" type="button" id="mkAllCats">เลือกทุกหมวด</button></div>';
   h+='<p style="font-weight:600;margin:4px 0">กติกาเสริมและตัวช่วย (กดเพื่อเปิดหรือปิด)</p><div class="opts">'+MK_OPTS.filter(function(o){return !(o[0]==='steps'&&b.ask==='choice');}).map(function(o){var on=!!b.opt[o[0]];
@@ -342,6 +343,7 @@ function drawCreate(){
   $('mkAllCats').onclick=function(){rd();b.cats=(AKP.CATS||[]).map(function(c){return c.id;});b.err='';sfx.click();drawCreate();};
   home.querySelectorAll('[data-op]').forEach(function(x){x.onclick=function(){rd();var k=x.getAttribute('data-op');b.opt[k]=!b.opt[k];sfx.click();drawCreate();};});
   home.querySelectorAll('[data-th]').forEach(function(x){x.onclick=function(){rd();b.theme=x.getAttribute('data-th');sfx.click();drawCreate();};});
+  home.querySelectorAll('[data-ts]').forEach(function(x){x.onclick=function(){rd();b.turnSec=+x.getAttribute('data-ts');sfx.click();drawCreate();};});
   home.querySelectorAll('[data-bn]').forEach(function(x){x.onclick=function(){rd();b.bots=+x.getAttribute('data-bn');sfx.click();drawCreate();};});
   home.querySelectorAll('[data-bl]').forEach(function(x){x.onclick=function(){rd();b.level=x.getAttribute('data-bl');sfx.click();drawCreate();};});
   $('mkGo').onclick=function(){rd();createRoom();};
@@ -351,7 +353,7 @@ function createRoom(){
   var b=mk;if(!b.name){b.err='พิมพ์ชื่อของเราก่อน';return drawCreate();}
   var sid=b.sid||newSid(),now=DB.now(),cfg={};Object.keys(AKP.DEF).forEach(function(k){cfg[k]=AKP.DEF[k];});
   var pc=AKP.PRESETS[b.preset].c;Object.keys(pc).forEach(function(k){cfg[k]=pc[k];});cfg.preset=b.preset;cfg.survey=false;cfg.cats=b.cats.slice();
-  cfg.rounds=b.rounds||0;cfg.minutes=0;cfg.laps=0;MK_OPTS.forEach(function(o){cfg[o[0]]=!!b.opt[o[0]];});
+  cfg.rounds=b.rounds||0;cfg.minutes=0;cfg.laps=0;cfg.turnSec=b.turnSec>0?b.turnSec:0;MK_OPTS.forEach(function(o){cfg[o[0]]=!!b.opt[o[0]];});
   var players={};players[sid]={name:b.name,no:b.no||0,color:0,hat:'gem',joinedAt:now,seen:now,ok:0,tries:0,turns:0};
   for(var i=0;i<b.bots;i++)players['bot'+(i+1)]={name:AKP.BOT_NAMES[i],color:3+i*3,hat:['ball','box','cone'][i],joinedAt:now+i+1,bot:b.level};
   var tries=0;

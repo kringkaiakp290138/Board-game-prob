@@ -262,6 +262,7 @@ function onRoom(r){
   if(!r){room=null;say('ไม่พบห้อง '+CODE+' หรือห้องถูกลบแล้ว');$('ctl').innerHTML='<a class="btn main" href="admin.html" style="grid-column:1 / -1">ไปหลังบ้าน</a>';return;}
   var first=!room;room=r;
   if(first&&!REMOTE){ST=AKP.Stage({el:$('stage'),decor:true,auto2d:false,zoom:.62,focus:function(){return room&&room.status==='playing'&&room.turn?room.turn.eid:null;}});ST.build(r);}
+  if(first&&!REMOTE)setInterval(fitBoard,250);
   if(first||lastStatus!==r.status){if(r.status==='lobby')say('รอนักเรียนเข้าห้อง แล้วกด เริ่มเกม');else if(r.status==='playing'&&lastStatus==='lobby')say('เกมเริ่มแล้ว');lastStatus=r.status;}
   renderChips();renderRank();renderLobby();renderQuestion();renderControls();if(ST)ST.sync(r);renderPause();watchEvent();detect(r);
   if(AKP.isOver(r)&&r.status!=='lobby'){if(!shownEnd){shownEnd=true;if(ST)ST.celebrate(r);sfx.win();setTimeout(showAwards,ST?4200:600);}}
@@ -280,6 +281,13 @@ setInterval(function(){var AC=sfx.ctx();if(!AC||!musicOn)return;if(!musG){musG=A
 function toggle(b,v){b.setAttribute('aria-pressed',v?'true':'false');}
 $('btnSfx').onclick=function(){var v=!sfx.isOn();sfx.setOn(v);toggle(this,v);};
 $('btnMusic').onclick=function(){musicOn=!musicOn;toggle(this,musicOn);if(musG)musG.gain.value=musicOn?.3:0;};
+/* หน้าต่างโจทย์หรือหน้ารอผู้เล่นอยู่ด้านซ้ายของจอ: เลื่อนกระดานไปไว้ในพื้นที่ที่เหลือด้านขวา ไม่ให้หน้าต่างบังกระดาน */
+function fitBoard(){var sc=ST&&ST.scene&&ST.scene();if(!sc||!sc.setInset)return;var st=$('stage'),w=st.clientWidth,x=0;
+  /* ใช้ความกว้างสูงสุดของหน้าต่างเป็นหลัก กระดานจะได้ไม่เลื่อนไปมาทุกครั้งที่ข้อความในหน้าต่างเปลี่ยน ถ้าจอแคบจึงใช้ความกว้างจริง */
+  var ok=function(v){return v>0&&w-v>=w*.38;},fix=0;
+  if($('pausePanel').hidden&&$('tourPanel').hidden)['qpanel','lobby'].forEach(function(id){var el=$(id);if(el.hidden||!el.offsetWidth)return;var mw=parseFloat(getComputedStyle(el).maxWidth)||0;
+    x=Math.max(x,el.offsetLeft+el.offsetWidth+8);fix=Math.max(fix,el.offsetLeft+Math.max(el.offsetWidth,mw)+8);});
+  sc.setInset(ok(fix)?fix:(ok(x)?x:0));}
 $('btnLite').onclick=function(){var v=this.getAttribute('aria-pressed')!=='true';toggle(this,v);if(ST)ST.setLite(v);};
 
 /* =================== เริ่ม =================== */

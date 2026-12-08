@@ -16,7 +16,7 @@ body{overflow:hidden}
 #qr{background:#fff;padding:6px;border-radius:8px;align-self:flex-start}
 #qpanel{position:absolute;left:14px;top:14px;max-width:min(470px,calc(100% - 28px));max-height:calc(100% - 70px);overflow:auto;z-index:2}
 #pausePanel,#tourPanel{position:absolute;inset:0;background:rgba(255,255,255,.97);padding:18px 22px;overflow:auto;z-index:6;display:flex;flex-direction:column;gap:10px}
-#tourPanel{background:linear-gradient(180deg,#FFF8E1,#FFFFFF);gap:12px}
+#tourPanel{background:linear-gradient(180deg,#FFF8E1,#FFFFFF);gap:12px}#tourPanel>*{flex-shrink:0}#tourPanel .tko{overflow:visible}
 /* ---------- ผู้พัฒนาเกม ---------- */
 .dev{position:relative;overflow:hidden;border:3px solid var(--ink);border-radius:20px;color:#fff;background:linear-gradient(135deg,#083E73 0%,#0B5FA8 55%,#1E88E5 100%);box-shadow:0 5px 0 var(--ink)}
 .dev::before{content:"";position:absolute;right:-30px;top:-30px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(255,213,79,.55),rgba(255,213,79,0) 70%);pointer-events:none}

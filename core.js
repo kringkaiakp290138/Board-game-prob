@@ -378,13 +378,10 @@ AKP.TOUR_FORMATS={points:'สะสมแต้มตามอันดับ (�
 AKP.LEAGUE_PTS={win:3,draw:1,loss:0};
 AKP.tourFormat=function(t){return (t&&t.format)||'points';};
 AKP.shuffle=function(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t;}return a;};
-/* สายแพ้คัดออก: ขยายเป็น 2, 4, 8, 16 ... คน ช่องที่ขาดเป็นบาย (ผ่านเข้ารอบถัดไปโดยไม่ต้องแข่ง) กระจายบายไม่ให้ชนกัน */
-AKP.koMake=function(sids){var n=sids.length,size=2;while(size<n)size*=2;var m=size/2,by=size-n,order=[],i;
-  for(i=0;i<m;i+=2)order.push(i);for(i=1;i<m;i+=2)order.push(i);
-  var isBye={};order.slice(0,by).forEach(function(k){isBye[k]=true;});
-  var q=sids.slice(),r1=[];for(i=0;i<m;i++){var a=q.shift();r1.push(isBye[i]?{a:a,b:''}:{a:a,b:q.shift()});}
-  return r1;};
-AKP.koRoundName=function(k,total){var left=total-k;if(left===0)return 'รอบชิงชนะเลิศ';if(left===1)return 'รอบรองชนะเลิศ';if(left===2)return 'รอบ 8 คนสุดท้าย';if(left===3)return 'รอบ 16 คนสุดท้าย';return 'รอบที่ '+k;};
+/* สายแพ้คัดออก: รอบแรกทุกคนได้แข่ง จับคู่ตามลำดับที่สุ่มไว้ ใช้ได้กับผู้เล่นทุกจำนวน ไม่ต้องเป็น 4, 8, 16, 32
+   รอบไหนจำนวนคนเป็นคี่ จะมี 1 คนได้บาย (ผ่านเข้ารอบถัดไปโดยไม่ต้องแข่ง) และสลับตำแหน่งที่ได้บายแต่ละรอบ คนเดิมจะได้ไม่ได้บายซ้ำ */
+AKP.koMake=function(sids){var r1=[];for(var i=0;i<sids.length;i+=2)r1.push(i+1<sids.length?{a:sids[i],b:sids[i+1]}:{a:sids[i],b:''});return r1;};
+AKP.koRoundName=function(k,total,players){var left=total-k;if(left===0)return 'รอบชิงชนะเลิศ';if(left===1)return 'รอบรองชนะเลิศ';if(players===8)return 'รอบ 8 คนสุดท้าย';if(players===16)return 'รอบ 16 คนสุดท้าย';return k===1?'รอบแรก':'รอบที่ '+k;};
 /* ลีกพบกันหมด 1 ครั้ง (วิธีหมุนวงกลม) จำนวนคี่มีคนพักนัดละ 1 คน */
 AKP.leagueMake=function(sids){var a=sids.slice();if(a.length%2)a.push('');var n=a.length,days=[];
   for(var d=0;d<n-1;d++){var ms=[];for(var i=0;i<n/2;i++){var x=a[i],y=a[n-1-i];if(x&&y)ms.push(d%2&&i===0?{a:y,b:x}:{a:x,b:y});}days.push(ms);
@@ -404,14 +401,23 @@ AKP.matchResult=function(tour,mid,a,b,rooms){
   var ov=tour.res&&tour.res[mid];if(ov&&ov.w){o.w=ov.w;o.set=true;o.status='done';}
   return o;};
 AKP.koState=function(tour,rooms){
-  var r1=AKP.arr(tour.ko),size=r1.length*2,total=0,x=1;while(x<size){x*=2;total++;}if(!r1.length)return {rounds:[],total:0,champ:null};
+  var r1=AKP.arr(tour.ko);if(!r1.length)return {rounds:[],total:0,champ:null};
+  var total=1,c=r1.length;while(c>1){c=Math.ceil(c/2);total++;}
+  var players1=0;r1.forEach(function(m){players1+=(m.a?1:0)+(m.b?1:0);});
   var rounds=[],prev=null;
-  for(var k=1;k<=total;k++){var ms=[],cnt=size/Math.pow(2,k);
-    for(var i=0;i<cnt;i++){var a,b;if(k===1){a=r1[i].a||'';b=r1[i].b||'';}else{var p1=prev[2*i],p2=prev[2*i+1];a=p1.w&&p1.w!=='draw'?p1.w:null;b=p2.w&&p2.w!=='draw'?p2.w:null;}
-      var mid='k'+k+'_'+i,res;
+  for(var k=1;k<=total;k++){var ms=[],plan=[];
+    /* fl = ช่องนี้อาจเป็นคนที่เคยได้บายมาแล้ว เลือกให้บายเฉพาะช่องที่ไม่มีคนเคยได้บาย คนเดิมจะไม่ได้บายซ้ำ */
+    if(k===1)r1.forEach(function(m){plan.push([m.a||'',m.b||'',!m.b]);});
+    else{var slots=prev.map(function(p){return p.w&&p.w!=='draw'?p.w:null;}),fl=prev.map(function(p){return !!p.fl;}),L=slots.length,bye=-1;
+      if(L%2){var cand=[];fl.forEach(function(f,i){if(!f)cand.push(i);});bye=cand.length?(k%2===0?cand[0]:cand[cand.length-1]):(k%2===0?0:L-1);}
+      var rest=[];slots.forEach(function(x,i){if(i!==bye)rest.push(i);});
+      for(var j=0;j<rest.length;j+=2)plan.push([slots[rest[j]],slots[rest[j+1]],fl[rest[j]]||fl[rest[j+1]]]);
+      if(bye>=0)plan.push([slots[bye],'',true]);}
+    plan.forEach(function(pr,i){var a=pr[0],b=pr[1],mid='k'+k+'_'+i,res;
       if(k>1&&(a===null||b===null))res={mid:mid,a:a,b:b,status:'wait',w:null};else res=AKP.matchResult(tour,mid,a,b,rooms);
-      res.n=i+1;ms.push(res);}
-    rounds.push({k:k,name:k===1&&total-k>=2&&r1.some(function(m){return !m.b;})?'รอบแรก':AKP.koRoundName(k,total),matches:ms});prev=ms;}
+      res.n=i+1;res.fl=pr[2];ms.push(res);});
+    var pl=k===1?players1:prev.length;
+    rounds.push({k:k,name:AKP.koRoundName(k,total,pl),players:pl,matches:ms});prev=ms;}
   var fin=prev&&prev[0],champ=fin&&fin.w&&fin.w!=='draw'?fin.w:null;
   return {rounds:rounds,total:total,champ:champ};};
 AKP.leagueState=function(tour,rooms,students){

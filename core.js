@@ -426,10 +426,22 @@ AKP.leagueState=function(tour,rooms,students){
   var prev=null,rank=0;list.forEach(function(x,i){var key=x.pts+'|'+x.diff+'|'+x.F;if(key!==prev){rank=i+1;prev=key;}x.rank=rank;});
   var played=0,all=0;out.forEach(function(d){d.matches.forEach(function(m){all++;if(m.status==='done')played++;});});
   return {days:out,rows:list,played:played,all:all};};
+/* แผนแข่งแบบไม่ต้องรอกัน: ทุกคู่ที่รู้ตัวผู้เล่นครบและทั้งสองคนว่าง (ไม่ได้อยู่ในนัดอื่นที่ยังไม่จบ) แข่งได้ทันที ไม่ต้องรอคู่อื่นในรอบเดียวกันแข่งเสร็จ */
+AKP.tourPlan=function(tour,rooms,students){
+  var f=AKP.tourFormat(tour),R=f==='knockout'?AKP.koState(tour,rooms).rounds:(f==='league'?AKP.leagueState(tour,rooms,students).days:[]),all=[],busy={};
+  R.forEach(function(D){D.matches.forEach(function(m){m.rname=D.name;m.label=D.name+' คู่ที่ '+m.n;all.push(m);if(m.status==='lobby'||m.status==='playing'){busy[m.a]=1;busy[m.b]=1;}});});
+  /* แพ้คัดออกที่คะแนนเท่ากันรอครูตัดสิน ถือว่าสองคนนั้นยังไม่ว่าง */
+  all.forEach(function(m){if(f==='knockout'&&m.status==='done'&&m.w==='draw'&&!m.set){busy[m.a]=1;busy[m.b]=1;}});
+  var canMake=[],b2={};Object.keys(busy).forEach(function(k){b2[k]=1;});
+  all.forEach(function(m){if(m.a&&m.b&&m.status==='none'&&!b2[m.a]&&!b2[m.b]){canMake.push(m);b2[m.a]=1;b2[m.b]=1;}});
+  return {rounds:R,all:all,busy:busy,canMake:canMake,
+    canStart:all.filter(function(m){return m.status==='lobby'&&m.inA&&m.inB;}),
+    live:all.filter(function(m){return m.status==='lobby'||m.status==='playing'||(f==='knockout'&&m.status==='done'&&m.w==='draw'&&!m.set);})};};
 /* นัดของนักเรียนคนหนึ่งที่ยังไม่จบ (นัดแรกที่ถึงคิว) */
 AKP.myNextMatch=function(tour,rooms,students,sid){
   var f=AKP.tourFormat(tour),R=f==='knockout'?AKP.koState(tour,rooms).rounds:(f==='league'?AKP.leagueState(tour,rooms,students).days:[]);
-  for(var i=0;i<R.length;i++)for(var j=0;j<R[i].matches.length;j++){var m=R[i].matches[j];if((m.a===sid||m.b===sid)&&m.a&&m.b&&m.status!=='done')return {round:R[i],m:m,opp:m.a===sid?m.b:m.a};}
+  var i,j,m;for(i=0;i<R.length;i++)for(j=0;j<R[i].matches.length;j++){m=R[i].matches[j];if((m.a===sid||m.b===sid)&&m.a&&m.b&&(m.status==='lobby'||m.status==='playing'))return {round:R[i],m:m,opp:m.a===sid?m.b:m.a};}
+  for(i=0;i<R.length;i++)for(j=0;j<R[i].matches.length;j++){m=R[i].matches[j];if((m.a===sid||m.b===sid)&&m.a&&m.b&&m.status!=='done')return {round:R[i],m:m,opp:m.a===sid?m.b:m.a};}
   return null;};
 /* หน้าตาสายการแข่งและตารางคะแนน ใช้ร่วมกันทั้งหลังบ้าน จอฉาย และหน้านักเรียน */
 AKP.tourCss='.tko{display:flex;gap:14px;overflow-x:auto;padding-bottom:6px;align-items:stretch}.tko .col{display:flex;flex-direction:column;gap:8px;min-width:190px}.tko .ms{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:10px}.tko h4{margin:0;text-align:center;font-size:15px;color:#6D4C41}'+

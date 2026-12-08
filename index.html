@@ -619,6 +619,7 @@ function vsTourTxt(tr,rooms,st){var sid=me.sid,t='';
   if(AKP.tourFormat(tr)==='knockout'){var K=AKP.koState(tr,rooms),m=null;K.rounds.forEach(function(R){R.matches.forEach(function(x){if(x.mid===room.tourMatch)m=x;});});
     if(K.champ===sid)t='ทัวร์นาเมนต์ '+tr.name+': เราเป็นแชมป์!';else if(m&&m.w===sid)t='ทัวร์นาเมนต์ '+tr.name+': ชนะ ผ่านเข้ารอบต่อไป';else if(m&&m.w==='draw')t='ทัวร์นาเมนต์ '+tr.name+': คะแนนเท่ากัน รอครูตัดสินหรือแข่งใหม่';else if(m&&m.w)t='ทัวร์นาเมนต์ '+tr.name+': ตกรอบ ขอบคุณที่ร่วมแข่ง';}
   else{var L=AKP.leagueState(tr,rooms,st),x=L.rows.filter(function(r){return r.sid===sid;})[0];if(x)t='ทัวร์นาเมนต์ '+tr.name+': รวม '+x.pts+' แต้ม · อันดับที่ '+x.rank+' จาก '+L.rows.length+' คน';}
+  var nx=AKP.myNextMatch(tr,rooms,st,sid);if(t&&nx&&tr.status!=='ended')t+=' · นัดต่อไปพบ '+(st[nx.opp]?st[nx.opp].name:'')+' กลับหน้าห้องเรียนแล้วกด เข้าแข่ง';
   if(t){tourTxt=t;if($('tourMine'))$('tourMine').textContent=t;}}
 function loadTour(){
   if(!room.tourId||tourAsked)return;tourAsked=true;var tid=room.tourId;

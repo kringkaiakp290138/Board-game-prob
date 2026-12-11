@@ -65,12 +65,22 @@ pre{background:#0E2038;color:#E8F1FF;border-radius:12px;padding:12px 14px;overfl
     <button id="copyRules" type="button" style="align-self:flex-start">คัดลอกกฎ</button>
     <pre id="rules">{
   "rules": {
-    ".read": "auth != null",
-    "classes": { ".write": "auth != null &amp;&amp; auth.token.firebase.sign_in_provider === 'password' &amp;&amp; !auth.token.email.endsWith('@members.akp.example.com')" },
-    "questions": { ".write": "auth != null &amp;&amp; auth.token.firebase.sign_in_provider === 'password' &amp;&amp; !auth.token.email.endsWith('@members.akp.example.com')" },
-    "tours": { ".write": "auth != null &amp;&amp; auth.token.firebase.sign_in_provider === 'password' &amp;&amp; !auth.token.email.endsWith('@members.akp.example.com')" },
+    "classes": {
+      ".read": "auth != null &amp;&amp; auth.token.firebase.sign_in_provider === 'password' &amp;&amp; auth.token.email === 'ใส่อีเมลครูที่นี่'",
+      ".write": "auth != null &amp;&amp; auth.token.firebase.sign_in_provider === 'password' &amp;&amp; auth.token.email === 'ใส่อีเมลครูที่นี่'",
+      "$cid": { ".read": "auth != null" }
+    },
+    "questions": {
+      ".read": "auth != null",
+      ".write": "auth != null &amp;&amp; auth.token.firebase.sign_in_provider === 'password' &amp;&amp; auth.token.email === 'ใส่อีเมลครูที่นี่'"
+    },
+    "tours": {
+      ".read": "auth != null",
+      ".write": "auth != null &amp;&amp; auth.token.firebase.sign_in_provider === 'password' &amp;&amp; auth.token.email === 'ใส่อีเมลครูที่นี่'"
+    },
     "rooms": {
-      ".write": "auth != null &amp;&amp; auth.token.firebase.sign_in_provider === 'password' &amp;&amp; !auth.token.email.endsWith('@members.akp.example.com')",
+      ".read": "auth != null",
+      ".write": "auth != null &amp;&amp; auth.token.firebase.sign_in_provider === 'password' &amp;&amp; auth.token.email === 'ใส่อีเมลครูที่นี่'",
       "$code": {
         ".write": "auth != null &amp;&amp; ((!data.exists() &amp;&amp; newData.child('owner').val() === auth.uid) || (data.exists() &amp;&amp; data.child('owner').val() === auth.uid))",
         "players": { "$sid": { ".write": "auth != null" } },
@@ -89,7 +99,9 @@ pre{background:#0E2038;color:#E8F1FF;border-radius:12px;padding:12px 14px;overfl
     },
     "users": {
       ".indexOn": ["xp"],
+      ".read": "auth != null &amp;&amp; query.orderByChild === 'xp' &amp;&amp; ((query.limitToLast != null &amp;&amp; query.limitToLast &lt;= 200) || (query.limitToFirst != null &amp;&amp; query.limitToFirst &lt;= 2000))",
       "$uid": {
+        ".read": "auth != null &amp;&amp; auth.uid === $uid",
         ".write": "auth != null &amp;&amp; auth.uid === $uid",
         "name": { ".validate": "newData.isString() &amp;&amp; newData.val().length &gt;= 2 &amp;&amp; newData.val().length &lt;= 16" },
         "photo": { ".validate": "newData.isString() &amp;&amp; newData.val().length &lt;= 60000" },
@@ -97,15 +109,19 @@ pre{background:#0E2038;color:#E8F1FF;border-radius:12px;padding:12px 14px;overfl
       }
     },
     "usernames": {
-      "$key": { ".write": "auth != null &amp;&amp; ((!data.exists() &amp;&amp; newData.child('uid').val() === auth.uid) || (data.exists() &amp;&amp; data.child('uid').val() === auth.uid &amp;&amp; !newData.exists()))" }
+      "$key": {
+        ".read": "auth != null",
+        ".write": "auth != null &amp;&amp; ((!data.exists() &amp;&amp; newData.child('uid').val() === auth.uid) || (data.exists() &amp;&amp; data.child('uid').val() === auth.uid &amp;&amp; !newData.exists()))"
+      }
     },
     "results": {
-      ".write": "auth != null &amp;&amp; auth.token.firebase.sign_in_provider === 'password' &amp;&amp; !auth.token.email.endsWith('@members.akp.example.com')",
+      ".read": "auth != null &amp;&amp; auth.token.firebase.sign_in_provider === 'password' &amp;&amp; auth.token.email === 'ใส่อีเมลครูที่นี่'",
+      ".write": "auth != null &amp;&amp; auth.token.firebase.sign_in_provider === 'password' &amp;&amp; auth.token.email === 'ใส่อีเมลครูที่นี่'",
       "$code": { "$id": { ".write": "auth != null &amp;&amp; !data.exists()" } }
     }
   }
 }</pre>
-    <p class="muted">กฎนี้ให้เฉพาะบัญชีครูแก้ห้องเรียน โจทย์ ทัวร์นาเมนต์ และห้องเกมของครูได้ นักเรียนสร้างห้องของตัวเองได้และแก้ได้เฉพาะห้องที่ตัวเองสร้าง ส่วนห้องอื่นเขียนได้เฉพาะข้อมูลการเล่น ข้อความเดียวกันอยู่ในไฟล์ <code>database.rules.json</code></p>
+    <p class="muted">กฎนี้ให้สิทธิ์ครูเฉพาะบัญชีอีเมล ใส่อีเมลครูที่นี่ เท่านั้น บัญชีครูนี้เท่านั้นที่แก้ห้องเรียน โจทย์ ทัวร์นาเมนต์ ห้องเกมของครู และดูผลคำตอบได้ นักเรียนสร้างห้องของตัวเองได้และแก้ได้เฉพาะห้องที่ตัวเองสร้าง ส่วนห้องอื่นเขียนได้เฉพาะข้อมูลการเล่น ถ้าจะใช้อีเมลครูอื่น ให้เปลี่ยนอีเมลในกฎทุกจุดให้ตรงกับบัญชีครูในขั้นที่ 3 ข้อความเดียวกันอยู่ในไฟล์ <code>database.rules.json</code></p>
   </div>
 
   <div class="card" id="s3">
@@ -117,7 +133,7 @@ pre{background:#0E2038;color:#E8F1FF;border-radius:12px;padding:12px 14px;overfl
       <li>แท็บ Users กด Add user</li>
       <li>ใส่อีเมลของครู และตั้งรหัสผ่านอย่างน้อย 6 ตัว แล้วกด Add user จดไว้ใช้เข้าหลังบ้าน</li>
     </ol>
-    <p class="muted">ครูท่านอื่นที่จะใช้ระบบ ให้เพิ่มบัญชีในแท็บ Users แบบเดียวกัน</p>
+    <p class="muted">อีเมลบัญชีครูต้องตรงกับอีเมลในกฎของขั้นที่ 2 ทุกตัวอักษร ถ้าจะให้ครูท่านอื่นใช้ระบบด้วย ต้องเพิ่มบัญชีในแท็บ Users และเพิ่มอีเมลนั้นในกฎด้วย</p>
   </div>
 
   <div class="card" id="s4">
